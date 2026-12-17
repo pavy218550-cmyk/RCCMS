@@ -1,0 +1,52 @@
+name: Deploy frontend to GitHub Pages
+
+# Builds the Vite frontend and publishes it to GitHub Pages on every push to main.
+# NOTE: this hosts the FRONTEND only. Login and live data need the backend + Oracle DB,
+# which are not hosted here, so the public link shows the UI but API calls will fail
+# unless VITE_API_BASE below points at a reachable backend.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm install
+      - name: Build
+        env:
+          # Repo is served from https://<user>.github.io/RCCMS/
+          VITE_BASE: /RCCMS/
+          # Leave empty = UI only. To make login/data work, set this to a public backend URL
+          # (e.g. https://your-backend.onrender.com) as a repo variable and reference it here.
+          VITE_API_BASE: ${{ vars.VITE_API_BASE }}
+        run: npm run build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

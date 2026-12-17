@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, HashRouter } from 'react-router-dom';
 import App from './App.jsx';
 import { I18nProvider } from './lib/i18n.jsx';
 import { AuthProvider } from './lib/auth.jsx';
@@ -15,9 +15,13 @@ import { registerServiceWorker } from './lib/pwa.js';
 
 registerServiceWorker();
 
+// On GitHub Pages (served from /<repo>/) use HashRouter so deep links work without
+// server-side rewrites. Everywhere else (local dev, a real backend deploy) use clean URLs.
+const Router = import.meta.env.BASE_URL === '/' ? BrowserRouter : HashRouter;
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
-    <BrowserRouter>
+    <Router>
       <I18nProvider>
         <ToastProvider>
           <AuthProvider>
@@ -25,6 +29,6 @@ createRoot(document.getElementById('root')).render(
           </AuthProvider>
         </ToastProvider>
       </I18nProvider>
-    </BrowserRouter>
+    </Router>
   </StrictMode>,
 );

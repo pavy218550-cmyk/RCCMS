@@ -13,6 +13,9 @@ if (typeof window !== 'undefined') {
 /** Register the service worker (built site only: the dev server must never be cached). */
 export function registerServiceWorker() {
   if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
+  // The service worker caches with root-absolute paths, so it only works when the site is at '/'.
+  // On a sub-path host (GitHub Pages /<repo>/) skip it to avoid a broken cache.
+  if (import.meta.env.BASE_URL !== '/') return;
   window.addEventListener('load', () => { navigator.serviceWorker.register('/sw.js').catch(() => { /* not installable here */ }); });
 }
 

@@ -16,7 +16,10 @@ let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 
 export async function api(path, { method = 'GET', body, params, raw = false } = {}) {
-  const url = new URL(`/api${path}`, window.location.origin);
+  // VITE_API_BASE lets a hosted frontend (e.g. GitHub Pages) point at a backend on another
+  // origin. Empty -> same origin, which is what local dev (Vite proxy) uses.
+  const apiRoot = import.meta.env.VITE_API_BASE || window.location.origin;
+  const url = new URL(`/api${path}`, apiRoot);
   if (params) Object.entries(params).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v); });
   const headers = {};
   const token = getToken();
