@@ -1,0 +1,68 @@
+# Render Blueprint for the RCCMS backend (Node/Express API).
+# In Render: New → Blueprint → connect the GitHub repo vengvy-2185/RCCMS → it reads this file.
+# Then open the service → Environment and fill every value marked "sync: false" (they are NOT in git).
+#
+# IMPORTANT: the API talks to Oracle over DB_CONNECT. Render (cloud) must be able to REACH that database
+# over the public internet. A localhost / XE instance on your PC will NOT work — use Oracle Cloud
+# Autonomous Database (free tier) or another internet-reachable Oracle, and put its TLS connect string
+# in DB_CONNECT. oracledb runs in Thin mode, so no Instant Client is needed.
+services:
+  - type: web
+    name: rccms-api
+    runtime: node
+    region: singapore
+    plan: free
+    branch: main
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # Render injects PORT automatically — the server already reads process.env.PORT.
+      # --- Database (required) ---
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: DB_CONNECT
+        sync: false
+      # --- Auth (required) ---
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRES
+        value: 8h
+      - key: HTTPS_ONLY
+        value: "true"
+      # URL of the deployed FRONTEND (used for CORS + links). Set it once the frontend is hosted.
+      - key: APP_URL
+        sync: false
+      # --- Optional integrations (leave blank to disable) ---
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_VISION_API_KEY
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_HR_CHAT_ID
+        sync: false
+      - key: TELEGRAM_NOTIFY_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_NOTIFY_CHAT_ID
+        sync: false
+      - key: BAKONG_API_TOKEN
+        sync: false
+      - key: BAKONG_API_URL
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
