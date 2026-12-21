@@ -79,11 +79,57 @@ function useAllowedNav(can, user) {
   return NAV.map((g) => ({ ...g, items: g.items.filter((i) => (!i.module || can(i.module) || (i.orEmployee && user?.employeeId) || (i.orCrew && user?.leadsCrew)) && (!i.needsEmployee || user?.employeeId) && (!i.crewOnly || user?.leadsCrew) && (!i.superOnly || user?.role === 'SUPER_ADMIN') && !(i.notFor || []).includes(user?.role)) })).filter((g) => g.items.length);
 }
 
+const navItemActive = (i, pathname) => (i.end ? pathname === i.to : i.to !== '/' && (pathname === i.to || pathname.startsWith(`${i.to}/`)));
+
+/** One collapsible sidebar group — keeps the menu short by folding sections away; remembers each toggle. */
+function NavSection({ group: g, label, pathname, t }) {
+  const hasActive = g.items.some((i) => navItemActive(i, pathname));
+  const KEY = `rccms.nav.open.${g.group}`;
+  const [open, setOpen] = useState(() => {
+    const saved = localStorage.getItem(KEY);
+    if (saved != null) return saved === '1';
+    return hasActive || g.group === 'main'; // start with just the active section (and the top one) open
+  });
+  useEffect(() => { if (hasActive) setOpen(true); }, [hasActive]);
+  const toggle = () => setOpen((o) => { localStorage.setItem(KEY, o ? '0' : '1'); return !o; });
+  return (
+    <div className="mb-1">
+      <button type="button" onClick={toggle}
+        className="flex w-full items-center gap-2 rounded-lg px-3 pb-1 pt-3 text-[10px] font-bold tracking-[0.15em] text-slate-500 transition hover:text-slate-300">
+        <span>{label}</span>
+        {!open && hasActive && <span className="size-1.5 rounded-full bg-amber-400" />}
+        <ChevronDown className={cx('ml-auto size-3.5 transition-transform', open ? '' : '-rotate-90')} />
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }}
+            transition={{ duration: 0.18 }} className="overflow-hidden">
+            {g.items.map((i) => (
+              <NavLink key={i.to} to={i.to} end={i.end}
+                className={({ isActive }) => cx('group relative mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition',
+                  isActive ? 'text-navy-900' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')}>
+                {({ isActive }) => (
+                  <>
+                    {isActive && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-xl bg-gradient-to-r from-amber-400 to-brand shadow-lg shadow-amber-500/25" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
+                    <i.icon className={cx('relative size-[18px] shrink-0 transition group-hover:scale-110', isActive ? 'text-navy-900' : 'text-slate-400 group-hover:text-brand')} />
+                    <span className="relative truncate">{t(i.key)}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function Sidebar() {
   const { t } = useI18n();
   const { company, user } = useAuth();
   const nav = useVisibleNav();
   const roleLabel = useRoleLabel();
+  const { pathname } = useLocation();
   return (
     <>
       <aside className="nav-dark no-print fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col bg-gradient-to-b from-navy-800/95 via-navy-800/95 to-navy-900/95 text-slate-300 shadow-2xl backdrop-blur-xl lg:flex">
@@ -92,24 +138,7 @@ function Sidebar() {
         </div>
         <div className="road-stripe mx-5 mb-3 h-[3px] rounded-full opacity-60" />
         <nav className="scroll-thin flex-1 overflow-y-auto px-3 pb-3">
-          {nav.map((g) => (
-            <div key={g.group} className="mb-2">
-              <div className="px-3 pb-1 pt-3 text-[10px] font-bold tracking-[0.15em] text-slate-500">{t(g.group)}</div>
-              {g.items.map((i) => (
-                <NavLink key={i.to} to={i.to} end={i.end}
-                  className={({ isActive }) => cx('group relative mb-0.5 flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium transition',
-                    isActive ? 'text-navy-900' : 'text-slate-300 hover:bg-white/[0.07] hover:text-white')}>
-                  {({ isActive }) => (
-                    <>
-                      {isActive && <motion.span layoutId="nav-active" className="absolute inset-0 rounded-xl bg-gradient-to-r from-amber-400 to-brand shadow-lg shadow-amber-500/25" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-                      <i.icon className={cx('relative size-[18px] shrink-0 transition group-hover:scale-110', isActive ? 'text-navy-900' : 'text-slate-400 group-hover:text-brand')} />
-                      <span className="relative truncate">{t(i.key)}</span>
-                    </>
-                  )}
-                </NavLink>
-              ))}
-            </div>
-          ))}
+          {nav.map((g) => <NavSection key={g.group} group={g} label={t(g.group)} pathname={pathname} t={t} />)}
         </nav>
         <div className="border-t border-white/10 px-4 py-3 text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1.5"><span className="size-2 animate-pulse rounded-full bg-green-400" /> {roleLabel(user?.role)}</span>
