@@ -463,7 +463,7 @@ export default function Layout() {
       <MobileMenuSheet open={open} onClose={closeMenu} />
       <div className="relative z-[1] lg:pl-[260px] print:!pl-0">
         <header className="no-print sticky top-0 z-20 flex h-[72px] items-center gap-3 border-b border-white/60 bg-white/60 px-4 backdrop-blur-2xl backdrop-saturate-150 sm:px-6">
-          <button className="rounded-lg p-1 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><img src="/brand/logo-mark.png" alt="RCCMS" className="h-9 w-auto" /></button>
+          <button className="rounded-lg p-1 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><img src="/brand/mark.png" alt="RCCMS" className="h-9 w-auto" /></button>
           <GlobalSearch />
           <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
             <InstallButton />

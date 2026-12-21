@@ -35,7 +35,7 @@ export function ExcavatorMark({ className, animated = false }) {
 export function Logo({ dark = true, compact = false, company, className }) {
   return (
     <div className={cx('flex flex-col items-start gap-0.5', className)}>
-      <img src={compact ? '/brand/logo-mark.png' : '/brand/logo-full.png'} alt="RCCMS" draggable="false"
+      <img src={compact ? '/brand/mark.png' : '/brand/logo-full.png'} alt="RCCMS" draggable="false"
         className={cx('w-auto select-none drop-shadow-[0_2px_6px_rgba(0,0,0,.25)]', compact ? 'h-9' : 'h-11')} />
       {!compact && (
         <div className={cx('max-w-[190px] truncate pl-1 text-[10px] font-semibold tracking-wide', dark ? 'text-slate-300' : 'text-slate-500')}>
@@ -48,7 +48,7 @@ export function Logo({ dark = true, compact = false, company, className }) {
 
 /** Excavator picture only (no word mark). */
 export function BrandMark({ className }) {
-  return <img src="/brand/logo-mark.png" alt="" aria-hidden="true" draggable="false" className={cx('select-none object-contain', className)} />;
+  return <img src="/brand/mark.png" alt="" aria-hidden="true" draggable="false" className={cx('select-none object-contain', className)} />;
 }
 
 /** Flag of Cambodia: blue–red–blue with the white Angkor Wat. */

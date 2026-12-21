@@ -27,6 +27,24 @@ r.get('/emp-photo/:token', ah(async (req, res) => {
   res.send(a.content);
 }));
 
+// Portal chat attachment (image or file) by its random token. Unguessable token gates access,
+// the same pattern as profile photos — only someone sent the link in a thread can see it.
+r.get('/msg-file/:token', ah(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(req.params.token)) return res.status(404).end();
+  const a = await one('SELECT kind, attach_name, attach_mime, attach_data FROM portal_messages WHERE attach_token = :t', { t: req.params.token });
+  if (!a || !a.attach_data) return res.status(404).end();
+  const name = a.attach_name || 'file';
+  const disp = a.kind === 'IMAGE' ? 'inline' : 'attachment';
+  res.set({
+    'Content-Type': a.attach_mime || 'application/octet-stream',
+    'Content-Disposition': `${disp}; filename*=UTF-8''${encodeURIComponent(name)}`,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Security-Policy': "default-src 'none'",
+  });
+  res.send(a.attach_data);
+}));
+
 r.use(rateLimit({ windowMs: 60_000, limit: 30, standardHeaders: true, legacyHeaders: false }));
 
 // Document verification (number + 6-digit code, typed or from the QR). Few tries per connection: 6 digits are guessable.

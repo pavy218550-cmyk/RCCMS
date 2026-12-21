@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { MessagesSquare, LayoutGrid, Tags, Send, Plus, Pencil, Trash2, Building2, Lock, Unlock, UserRound, Newspaper, Star, Handshake } from 'lucide-react';
+import { MessagesSquare, LayoutGrid, Tags, Send, Plus, Pencil, Trash2, Building2, Lock, Unlock, UserRound, Newspaper, Star, Handshake, Paperclip, ImagePlus, MapPin } from 'lucide-react';
+import ChatAttachment from '../components/ChatAttachment.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
@@ -77,6 +78,8 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
+  const fileRef = useRef(null);
+  const imgRef = useRef(null);
   const load = async () => {
     try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages }); }
     catch (e) { setState({ loading: false, thread: null, messages: [] }); toast.error(e.message || 'Error'); }
@@ -88,6 +91,28 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
     setBusy(true);
     try { await api.post(`/portal/threads/${id}/messages`, { body }); setText(''); await load(); onChanged?.(); }
     catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+  };
+  const postForm = async (fd) => {
+    setBusy(true);
+    try { await api.post(`/portal/threads/${id}/messages`, fd); await load(); onChanged?.(); }
+    catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+  };
+  const onPick = (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { toast.error(T('File is too large (max 8 MB)', 'ឯកសារធំពេក (អតិបរមា ៨MB)')); return; }
+    const fd = new FormData(); fd.append('file', f);
+    if (text.trim()) { fd.append('body', text.trim()); setText(''); }
+    postForm(fd);
+  };
+  const shareLocation = () => {
+    if (!navigator.geolocation) { toast.error(T('Location is not supported here', 'មិនស្គាល់ទីតាំងនៅទីនេះ')); return; }
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { const fd = new FormData(); fd.append('lat', pos.coords.latitude); fd.append('lng', pos.coords.longitude); postForm(fd); },
+      () => { setBusy(false); toast.error(T('Could not get your location', 'មិនអាចទទួលទីតាំងបានទេ')); },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
   };
   const setStatus = async (status) => {
     try { await api.put(`/portal/threads/${id}`, { status }); await load(); onChanged?.(); toast.success(T('Updated', 'បានធ្វើបច្ចុប្បន្នភាព')); }
@@ -107,16 +132,21 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
           ? <Button size="sm" variant="ghost" icon={Unlock} onClick={() => setStatus('OPEN')}>{T('Reopen', 'បើកវិញ')}</Button>
           : <Button size="sm" variant="ghost" icon={Lock} onClick={() => setStatus('CLOSED')}>{T('Close', 'បិទ')}</Button>)}
       </div>
-      <div className="flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/50 to-white px-4 py-4">
+      <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/50 to-white px-4 py-4">
         {state.messages.map((m) => {
           const staff = m.from_side === 'STAFF';
+          const media = m.kind && m.kind !== 'TEXT';
           return (
             <div key={m.id} className={cx('flex', staff ? 'justify-end' : 'justify-start')}>
               <div className="max-w-[80%]">
                 <div className={cx('mb-0.5 flex items-center gap-1 text-[11px] font-bold', staff ? 'justify-end text-sky-700' : 'text-slate-500')}>
                   {staff ? <><Building2 className="size-3" />{T('You (company)', 'អ្នក (ក្រុមហ៊ុន)')}</> : <><UserRound className="size-3" />{state.thread.customer_name}</>}
                 </div>
-                <div className={cx('whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm shadow-sm', staff ? 'rounded-br-sm bg-sky-600 text-white' : 'rounded-bl-sm bg-white text-slate-700 ring-1 ring-slate-200')}>{m.body}</div>
+                <div className={cx('overflow-hidden rounded-2xl text-sm shadow-sm', media ? 'p-1' : 'px-3.5 py-2',
+                  staff ? 'rounded-br-sm bg-sky-600 text-white' : 'rounded-bl-sm bg-white text-slate-700 ring-1 ring-slate-200')}>
+                  {media && <ChatAttachment m={m} mine={staff} T={T} />}
+                  {m.body && <div className={cx('whitespace-pre-wrap', media && 'px-2.5 pb-1.5 pt-2')}>{m.body}</div>}
+                </div>
                 <div className={cx('mt-0.5 text-[10px] text-slate-400', staff ? 'text-right' : 'text-left')}>{time(m.created_at)}</div>
               </div>
             </div>
@@ -127,7 +157,15 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
       {!editable ? <div className="border-t border-slate-100 px-4 py-3 text-center text-xs text-slate-400">{T('You can read these but not reply.', 'អ្នកអាចអានប៉ុណ្ណោះ មិនអាចឆ្លើយតបទេ។')}</div>
         : closed ? <div className="border-t border-slate-100 px-4 py-3 text-center text-sm text-slate-400">{T('Closed — reopen to reply.', 'បានបិទ — បើកវិញដើម្បីឆ្លើយ។')}</div>
           : (
-            <div className="flex items-end gap-2 border-t border-slate-100 p-3">
+            <div className="flex items-end gap-1 border-t border-slate-100 p-3">
+              <input ref={imgRef} type="file" accept="image/*" hidden onChange={onPick} />
+              <input ref={fileRef} type="file" hidden onChange={onPick} />
+              <button type="button" onClick={() => imgRef.current?.click()} disabled={busy} title={T('Send a photo', 'ផ្ញើរូបភាព')}
+                className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-sky-600 disabled:opacity-40"><ImagePlus className="size-5" /></button>
+              <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} title={T('Attach a file', 'ភ្ជាប់ឯកសារ')}
+                className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-sky-600 disabled:opacity-40"><Paperclip className="size-5" /></button>
+              <button type="button" onClick={shareLocation} disabled={busy} title={T('Share location', 'ចែករំលែកទីតាំង')}
+                className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-sky-600 disabled:opacity-40"><MapPin className="size-5" /></button>
               <Textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={T('Reply to the customer…', 'ឆ្លើយតបអតិថិជន…')}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} className="max-h-32 min-h-11 flex-1 resize-none" maxLength={2000} />
               <Button icon={Send} loading={busy} onClick={send} disabled={!text.trim()}>{T('Send', 'ផ្ញើ')}</Button>

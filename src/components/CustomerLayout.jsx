@@ -13,6 +13,7 @@ import { api } from '../lib/api.js';
 import { cx, Avatar } from './ui.jsx';
 import { useFavorites, useQuote, useOpenStatus } from '../lib/portal.js';
 import { useNotifications, ensureNotifyPermission } from '../lib/notifier.jsx';
+import InstallButton from './InstallButton.jsx';
 import LangSwitch from './LangSwitch.jsx';
 
 const NAV = [
@@ -219,7 +220,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
     <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-3 sm:px-4">
         <NavLink to="/home" className="flex min-w-0 shrink items-center gap-2.5">
-          <img src="/brand/logo-mark.png" alt="RCCMS" className="size-10 shrink-0 object-contain drop-shadow-sm" />
+          <img src="/brand/mark.png" alt="RCCMS" className="h-11 w-12 shrink-0 object-contain drop-shadow-sm" />
           <div className="hidden min-w-0 leading-tight sm:block">
             <div className="max-w-[150px] truncate text-sm font-extrabold text-navy-800 xl:max-w-[220px]">{(km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS'}</div>
             <span className={cx('hidden items-center gap-1 whitespace-nowrap text-[11px] font-bold xl:inline-flex', status.open ? 'text-emerald-600' : 'text-slate-400')}>
@@ -315,6 +316,7 @@ function MeMenu({ user, logout, km, navigate }) {
               <button key={m.to} type="button" onClick={() => { setOpen(false); navigate(m.to); }} className="flex w-full items-center gap-2.5 px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"><m.icon className="size-4 text-slate-400" />{km ? m.km : m.en}</button>
             ))}
             <div className="px-3 py-2 sm:hidden"><LangSwitch className="w-full justify-center bg-slate-50 ring-1 ring-slate-200" /></div>
+            <div className="border-t border-slate-100 p-2"><InstallButton full className="w-full justify-center" /></div>
             <button type="button" onClick={logout} className="flex w-full items-center gap-2.5 border-t border-slate-100 px-4 py-2.5 text-sm font-semibold text-rose-600 hover:bg-rose-50"><LogOut className="size-4" />{km ? 'ចាកចេញ' : 'Sign out'}</button>
           </motion.div>
         </>)}
@@ -486,12 +488,12 @@ function Footer({ company, km }) {
     { to: '/contact', en: 'Contact', km: 'ទំនាក់ទំនង' },
   ];
   return (
-    <footer className="mt-auto hidden border-t border-slate-200 bg-navy-900 text-slate-300 lg:block">
+    <footer className="relative z-10 mt-auto hidden border-t border-navy-800 bg-gradient-to-b from-navy-900 to-[#0a1222] text-slate-300 lg:block">
       <div className="road-stripe h-1 w-full opacity-70" />
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <div className="flex items-center gap-2.5">
-            <img src="/brand/logo-mark.png" alt="RCCMS" className="size-10 object-contain" />
+            <img src="/brand/mark.png" alt="RCCMS" className="h-11 w-12 object-contain" />
             <div className="text-lg font-extrabold text-white">{name}</div>
           </div>
           <p className="mt-3 max-w-md text-sm text-slate-400">{km ? 'ក្រុមហ៊ុនសាងសង់ផ្លូវ និងហេដ្ឋារចនាសម្ព័ន្ធ — គុណភាព ទាន់ពេល ក្នុងថវិកា។' : 'Road & infrastructure construction — quality work, on time and on budget.'}</p>

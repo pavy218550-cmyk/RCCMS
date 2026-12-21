@@ -3,11 +3,16 @@
 // CUSTOMER role; staff manage the content and reply with the 'portal' module permission.
 import { Router } from 'express';
 import { z } from 'zod';
+import crypto from 'node:crypto';
+import multer from 'multer';
 import { query, one, exec, tx, oracledb } from '../db.js';
 import { can } from '../lib/permissions.js';
 import { ah, parse, bad, forbidden, notFound, audit, notify } from '../lib/util.js';
+import { sniffMime } from './documents.js';
 
 const r = Router();
+// Chat attachments are held in memory then written to the message row (max 8 MB, one file per message).
+const msgUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
 const YN = (v) => (v ? 'Y' : 'N');
 const idOut = { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32 };
 const isStaff = (u) => can(u.role, 'portal', 'view');
@@ -98,9 +103,17 @@ async function loadThread(id, u) {
 
 r.get('/threads/:id', ah(async (req, res) => {
   const { t, mine } = await loadThread(req.params.id, req.user);
-  const messages = await query(
-    `SELECT id, from_side, body, TO_CHAR(created_at,'YYYY-MM-DD"T"HH24:MI:SS') created_at
+  const rows = await query(
+    `SELECT id, from_side, body, kind, attach_token, attach_name, attach_mime, attach_size, lat, lng,
+            TO_CHAR(created_at,'YYYY-MM-DD"T"HH24:MI:SS') created_at
        FROM portal_messages WHERE thread_id = :id ORDER BY created_at`, { id: t.id });
+  const messages = rows.map((m) => ({
+    id: m.id, from_side: m.from_side, body: m.body, created_at: m.created_at,
+    kind: m.kind || 'TEXT',
+    attach_url: m.attach_token ? `/api/public/msg-file/${m.attach_token}` : null,
+    attach_name: m.attach_name, attach_mime: m.attach_mime, attach_size: m.attach_size != null ? Number(m.attach_size) : null,
+    lat: m.lat != null ? Number(m.lat) : null, lng: m.lng != null ? Number(m.lng) : null,
+  }));
   // Opening the thread clears the reader's unread counter for it.
   await exec(`UPDATE portal_threads SET ${mine ? 'unread_cust' : 'unread_staff'} = 0 WHERE id = :id`, { id: t.id });
   res.json({ thread: { id: t.id, subject: t.subject, status: t.status, customer_name: t.customer_name, customer_email: t.customer_email }, messages });
@@ -131,19 +144,46 @@ r.post('/threads', ah(async (req, res) => {
   res.status(201).json({ id });
 }));
 
-// Anyone on the thread adds a reply.
-r.post('/threads/:id/messages', ah(async (req, res) => {
+// Anyone on the thread adds a reply — plain text, an image, a file, or a shared location.
+r.post('/threads/:id/messages', msgUpload.single('file'), ah(async (req, res) => {
   const { t, mine } = await loadThread(req.params.id, req.user);
   if (!mine && !canEdit(req.user)) throw forbidden();
   if (t.status === 'CLOSED') throw bad('This negotiation is closed');
-  const body = parse(z.object({ body: z.string().trim().min(1).max(2000) }), req.body).body;
+
+  const body = typeof req.body.body === 'string' ? req.body.body.trim().slice(0, 2000) : '';
+  const hasLoc = req.body.lat != null && req.body.lat !== '' && req.body.lng != null && req.body.lng !== '';
+  let kind = 'TEXT';
+  const row = { k: 'TEXT', tok: null, name: null, mime: null, size: null, data: null, lat: null, lng: null };
+
+  if (req.file) {
+    const mime = sniffMime(req.file.buffer) || req.file.mimetype || 'application/octet-stream';
+    const okImage = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime);
+    kind = okImage ? 'IMAGE' : 'FILE';
+    row.k = kind;
+    row.tok = crypto.randomBytes(24).toString('base64url');
+    row.name = (req.file.originalname || 'file').slice(0, 260);
+    row.mime = mime;
+    row.size = req.file.size;
+    row.data = { val: req.file.buffer, type: oracledb.BLOB };
+  } else if (hasLoc) {
+    const lat = Number(req.body.lat); const lng = Number(req.body.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) throw bad('Invalid location');
+    kind = 'LOCATION'; row.k = kind; row.lat = lat; row.lng = lng;
+  } else if (!body) {
+    throw bad('Write a message or attach something');
+  }
+
   await tx(async (db) => {
-    await db.exec(`INSERT INTO portal_messages (thread_id, sender_id, from_side, body) VALUES (:t, :u, :side, :b)`,
-      { t: t.id, u: req.user.id, side: mine ? 'CUSTOMER' : 'STAFF', b: body });
+    await db.exec(
+      `INSERT INTO portal_messages (thread_id, sender_id, from_side, body, kind, attach_token, attach_name, attach_mime, attach_size, attach_data, lat, lng)
+       VALUES (:t, :u, :side, :b, :k, :tok, :nm, :mm, :sz, :dt, :lt, :lg)`,
+      { t: t.id, u: req.user.id, side: mine ? 'CUSTOMER' : 'STAFF', b: body || null,
+        k: row.k, tok: row.tok, nm: row.name, mm: row.mime, sz: row.size, dt: row.data, lt: row.lat, lg: row.lng });
     await db.exec(`UPDATE portal_threads SET last_at = SYSTIMESTAMP,
                      ${mine ? 'unread_staff = unread_staff + 1' : 'unread_cust = unread_cust + 1'} WHERE id = :id`, { id: t.id });
-    if (mine) await notify(db, { role: 'ADMIN', title: 'Customer replied', message: `${req.user.name || req.user.email}: ${body.slice(0, 80)}`, link: '/portal' });
-    else await notify(db, { userId: t.customer_id, title: 'Reply from the company', message: body.slice(0, 120), link: '/inbox' });
+    const preview = body || (kind === 'IMAGE' ? '📷 Photo' : kind === 'FILE' ? `📎 ${row.name}` : kind === 'LOCATION' ? '📍 Location' : '');
+    if (mine) await notify(db, { role: 'ADMIN', title: 'Customer replied', message: `${req.user.name || req.user.email}: ${preview.slice(0, 80)}`, link: '/portal' });
+    else await notify(db, { userId: t.customer_id, title: 'Reply from the company', message: preview.slice(0, 120), link: '/inbox' });
   });
   res.json({ ok: true });
 }));

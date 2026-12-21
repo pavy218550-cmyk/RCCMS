@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
-import { MessagesSquare, Send, ChevronLeft, Plus, Building2, CircleCheck, Phone, Headset } from 'lucide-react';
+import { MessagesSquare, Send, ChevronLeft, Plus, Building2, CircleCheck, Phone, Headset, Paperclip, ImagePlus, MapPin } from 'lucide-react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, Modal, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
 import { useAuth } from '../../lib/auth.jsx';
+import ChatAttachment from '../../components/ChatAttachment.jsx';
 
 const time = (s) => (s ? s.replace('T', ' ').slice(11, 16) : '');
 const day = (s) => (s ? s.slice(0, 10) : '');
@@ -100,6 +101,8 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
+  const fileRef = useRef(null);
+  const imgRef = useRef(null);
 
   const load = async () => {
     try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages }); }
@@ -114,6 +117,28 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
     setBusy(true);
     try { await api.post(`/portal/threads/${id}/messages`, { body }); setText(''); await load(); onChanged?.(); }
     catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+  };
+  const postForm = async (fd) => {
+    setBusy(true);
+    try { await api.post(`/portal/threads/${id}/messages`, fd); await load(); onChanged?.(); }
+    catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+  };
+  const onPick = (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 8 * 1024 * 1024) { toast.error(T('File is too large (max 8 MB)', 'ឯកសារធំពេក (អតិបរមា ៨MB)')); return; }
+    const fd = new FormData(); fd.append('file', f);
+    if (text.trim()) { fd.append('body', text.trim()); setText(''); }
+    postForm(fd);
+  };
+  const shareLocation = () => {
+    if (!navigator.geolocation) { toast.error(T('Location is not supported here', 'មិនស្គាល់ទីតាំងនៅទីនេះ')); return; }
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { const fd = new FormData(); fd.append('lat', pos.coords.latitude); fd.append('lng', pos.coords.longitude); postForm(fd); },
+      () => { setBusy(false); toast.error(T('Could not get your location', 'មិនអាចទទួលទីតាំងបានទេ')); },
+      { enableHighAccuracy: true, timeout: 10000 },
+    );
   };
 
   if (state.loading) return <div className="p-5"><Loading rows={5} /></div>;
@@ -136,11 +161,12 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
         <span className="grid size-9 place-items-center rounded-full text-slate-400" title={T('Support', 'ជំនួយ')}><Headset className="size-[18px]" /></span>
       </div>
 
-      <div className="flex-1 space-y-2 overflow-y-auto bg-slate-50/60 px-4 py-4">
+      <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-blue-50/30 px-4 py-4">
         {state.messages.map((m) => {
           const mine = m.from_side === 'CUSTOMER';
           const d = day(m.created_at);
           const showDay = d !== lastDay; lastDay = d;
+          const media = m.kind && m.kind !== 'TEXT';
           return (
             <div key={m.id}>
               {showDay && <div className="my-3 flex justify-center"><span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-400 shadow-sm">{d}</span></div>}
@@ -148,8 +174,12 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
                 {!mine && <span className="mb-5 grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm"><Building2 className="size-3.5" /></span>}
                 <div className="max-w-[78%]">
                   {!mine && <div className="mb-0.5 flex items-center gap-1 text-[11px] font-bold text-blue-700">{T('Company', 'ក្រុមហ៊ុន')}</div>}
-                  <div className={cx('whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm shadow-sm',
-                    mine ? 'rounded-br-md bg-blue-600 text-white' : 'rounded-bl-md bg-white text-slate-700 ring-1 ring-slate-200')}>{m.body}</div>
+                  <div className={cx('overflow-hidden rounded-2xl text-sm shadow-sm',
+                    media ? 'p-1' : 'px-3.5 py-2',
+                    mine ? 'rounded-br-md bg-blue-600 text-white' : 'rounded-bl-md bg-white text-slate-700 ring-1 ring-slate-200')}>
+                    {media && <ChatAttachment m={m} mine={mine} T={T} />}
+                    {m.body && <div className={cx('whitespace-pre-wrap', media && 'px-2.5 pb-1.5 pt-2')}>{m.body}</div>}
+                  </div>
                   <div className={cx('mt-0.5 text-[10px] text-slate-400', mine ? 'text-right' : 'text-left')}>{time(m.created_at)}</div>
                 </div>
                 {mine && <Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="mb-5 !ring-0" />}
@@ -163,7 +193,15 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
       {closed ? (
         <div className="flex items-center justify-center gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-400"><CircleCheck className="size-4" />{T('This negotiation is closed.', 'ការចរចានេះត្រូវបានបិទ។')}</div>
       ) : (
-        <div className="flex items-end gap-2 border-t border-slate-100 bg-white p-3">
+        <div className="flex items-end gap-1 border-t border-slate-100 bg-white p-3">
+          <input ref={imgRef} type="file" accept="image/*" hidden onChange={onPick} />
+          <input ref={fileRef} type="file" hidden onChange={onPick} />
+          <button type="button" onClick={() => imgRef.current?.click()} disabled={busy} title={T('Send a photo', 'ផ្ញើរូបភាព')}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><ImagePlus className="size-5" /></button>
+          <button type="button" onClick={() => fileRef.current?.click()} disabled={busy} title={T('Attach a file', 'ភ្ជាប់ឯកសារ')}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><Paperclip className="size-5" /></button>
+          <button type="button" onClick={shareLocation} disabled={busy} title={T('Share location', 'ចែករំលែកទីតាំង')}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><MapPin className="size-5" /></button>
           <Textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={T('Write a message…', 'សរសេរសារ…')}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
             className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl" maxLength={2000} />
