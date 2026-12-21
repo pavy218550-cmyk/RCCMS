@@ -144,7 +144,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
       return (
         <div className="relative">
           <button type="button" onClick={() => setOpen(open === i.en ? null : i.en)}
-            className={cx('flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition', active ? 'bg-amber-400 text-neutral-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
+            className={cx('flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition xl:px-3', active ? 'bg-amber-400 text-neutral-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
             <i.icon className="size-4 shrink-0" />{label(i)}<ChevronDown className={cx('size-3.5 transition', open === i.en && 'rotate-180')} />
           </button>
           <AnimatePresence>
@@ -165,7 +165,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
       );
     }
     return (
-      <NavLink to={i.to} className={({ isActive }) => cx('relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-semibold transition',
+      <NavLink to={i.to} className={({ isActive }) => cx('relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition xl:px-3',
         isActive ? 'bg-amber-400 text-neutral-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
         <i.icon className="size-4 shrink-0" />{label(i)}
         {i.badge && unread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white">{unread > 9 ? '9+' : unread}</span>}
@@ -176,22 +176,22 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-3 sm:px-4">
-        <NavLink to="/home" className="flex shrink-0 items-center gap-2.5">
-          <img src="/brand/rccms-logo.png" alt="RCCMS" className="size-10 rounded-xl object-cover shadow ring-1 ring-black/5" />
-          <div className="hidden leading-tight sm:block">
-            <div className="max-w-[26ch] truncate text-sm font-extrabold text-navy-800">{(km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS'}</div>
-            <span className={cx('inline-flex items-center gap-1 whitespace-nowrap text-[11px] font-bold', status.open ? 'text-emerald-600' : 'text-slate-400')}>
+        <NavLink to="/home" className="flex min-w-0 shrink items-center gap-2.5">
+          <img src="/brand/rccms-logo.png" alt="RCCMS" className="size-10 shrink-0 rounded-xl object-cover shadow ring-1 ring-black/5" />
+          <div className="hidden min-w-0 leading-tight sm:block">
+            <div className="max-w-[150px] truncate text-sm font-extrabold text-navy-800 xl:max-w-[220px]">{(km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS'}</div>
+            <span className={cx('hidden items-center gap-1 whitespace-nowrap text-[11px] font-bold xl:inline-flex', status.open ? 'text-emerald-600' : 'text-slate-400')}>
               <span className={cx('size-1.5 rounded-full', status.open ? 'animate-pulse bg-emerald-500' : 'bg-slate-300')} />
               {status.open ? (km ? 'បើកឥឡូវ' : 'Open now') : (km ? 'បិទ' : 'Closed')} · {status.start}–{status.end}
             </span>
           </div>
         </NavLink>
 
-        <nav className="hidden min-w-0 flex-1 items-center justify-center gap-1 lg:flex">{NAV.map((i) => <Item key={i.en} i={i} />)}</nav>
+        <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1">{NAV.map((i) => <Item key={i.en} i={i} />)}</nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <IconBtn icon={Search} label={km ? 'ស្វែងរក' : 'Search'} onClick={openSearch} />
-          <span className="hidden items-center gap-0.5 xl:flex">
+          <span className="hidden items-center gap-0.5 2xl:flex">
             <IconBtn icon={FileText} badge={quote.count} tone="amber" label={km ? 'សុំតម្លៃ' : 'Quote list'} onClick={() => navigate('/quote')} />
             <IconBtn icon={Heart} badge={fav.count} tone="rose" label={km ? 'រក្សាទុក' : 'Saved'} onClick={() => navigate('/favorites')} />
             <IconBtn icon={Bell} badge={unread} label={km ? 'ការជូនដំណឹង' : 'Notifications'} onClick={() => navigate('/inbox')} />
