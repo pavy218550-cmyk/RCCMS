@@ -9,6 +9,7 @@ import PasswordField, { isStrongPassword } from '../../components/PasswordField.
 import GoogleLink from '../../components/GoogleLink.jsx';
 import UserTelegramLink from '../../components/UserTelegramLink.jsx';
 import SecurityPhoto from '../../components/SecurityPhoto.jsx';
+import AvatarUpload from '../../components/AvatarUpload.jsx';
 
 export default function Account() {
   const { lang } = useI18n();
@@ -39,6 +40,8 @@ export default function Account() {
       <h1 className="text-xl font-extrabold text-navy-800">{T('Account & security', 'គណនី និងសុវត្ថិភាព')}</h1>
 
       <Card title={T('Profile', 'ប្រវត្តិរូប')} icon={UserRound}>
+        <AvatarUpload />
+        <div className="my-4 h-px bg-slate-100" />
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label={T('Name', 'ឈ្មោះ')}><div className="input flex items-center bg-slate-50 text-slate-600">{user?.name || '—'}</div></Field>
           <Field label={T('E-mail', 'អ៊ីមែល')}><div className="input flex items-center bg-slate-50 text-slate-600">{user?.email || '—'}</div></Field>

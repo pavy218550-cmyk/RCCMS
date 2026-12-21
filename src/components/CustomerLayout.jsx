@@ -10,7 +10,7 @@ import {
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { api } from '../lib/api.js';
-import { cx } from './ui.jsx';
+import { cx, Avatar } from './ui.jsx';
 import { useFavorites, useQuote, useOpenStatus } from '../lib/portal.js';
 import LangSwitch from './LangSwitch.jsx';
 
@@ -249,7 +249,7 @@ function MeMenu({ user, logout, km, navigate }) {
   return (
     <div className="relative">
       <button type="button" onClick={() => setOpen((m) => !m)} className="flex items-center gap-2 rounded-full bg-slate-100 py-1.5 pl-1.5 pr-2.5 text-sm font-bold text-navy-800 hover:bg-slate-200">
-        <span className="grid size-7 place-items-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500 text-xs text-white">{(user?.name || 'C').slice(0, 1).toUpperCase()}</span>
+        <Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="!ring-0" />
         <span className="hidden max-w-24 truncate sm:block">{user?.name || (km ? 'អតិថិជន' : 'Customer')}</span>
         <ChevronDown className={cx('size-4 text-slate-400 transition', open && 'rotate-180')} />
       </button>
@@ -258,9 +258,12 @@ function MeMenu({ user, logout, km, navigate }) {
           <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
           <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
             className="absolute right-0 z-20 mt-2 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="border-b border-slate-100 bg-gradient-to-br from-amber-50 to-white px-4 py-3">
-              <div className="truncate text-sm font-bold text-navy-800">{user?.name}</div>
-              <div className="truncate text-xs text-slate-500">{user?.email}</div>
+            <div className="flex items-center gap-3 border-b border-slate-100 bg-gradient-to-br from-amber-50 to-white px-4 py-3">
+              <Avatar name={user?.name || 'C'} src={user?.photo} size={40} className="!ring-amber-100" />
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-navy-800">{user?.name}</div>
+                <div className="truncate text-xs text-slate-500">{user?.email}</div>
+              </div>
             </div>
             {[
               { icon: UserRound, en: 'Account & security', km: 'គណនី និងសុវត្ថិភាព', to: '/account' },
