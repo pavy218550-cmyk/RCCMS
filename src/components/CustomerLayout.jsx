@@ -191,12 +191,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <IconBtn icon={Search} label={km ? 'ស្វែងរក' : 'Search'} onClick={openSearch} />
-          <span className="hidden items-center gap-0.5 2xl:flex">
-            <IconBtn icon={FileText} badge={quote.count} tone="amber" label={km ? 'សុំតម្លៃ' : 'Quote list'} onClick={() => navigate('/quote')} />
-            <IconBtn icon={Heart} badge={fav.count} tone="rose" label={km ? 'រក្សាទុក' : 'Saved'} onClick={() => navigate('/favorites')} />
-            <IconBtn icon={Bell} badge={unread} label={km ? 'ការជូនដំណឹង' : 'Notifications'} onClick={() => navigate('/inbox')} />
-          </span>
-          <AppsMenu km={km} navigate={navigate} />
+          <AppsMenu km={km} navigate={navigate} quoteCount={quote.count} savedCount={fav.count} unread={unread} />
           <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
           <LangSwitch className="hidden bg-white shadow-sm ring-1 ring-slate-200 lg:flex" />
           <MeMenu user={user} logout={logout} km={km} navigate={navigate} />
@@ -206,16 +201,16 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
   );
 }
 
-function AppsMenu({ km, navigate }) {
+function AppsMenu({ km, navigate, quoteCount = 0, savedCount = 0, unread = 0 }) {
   const [open, setOpen] = useState(false);
   const apps = [
     { to: '/home', icon: Home, en: 'Home', km: 'ទំព័រដើម', tone: 'from-amber-400 to-orange-500' },
     { to: '/projects', icon: Building2, en: 'Projects', km: 'គម្រោង', tone: 'from-blue-500 to-indigo-600' },
     { to: '/services', icon: Tags, en: 'Services', km: 'សេវា', tone: 'from-emerald-500 to-teal-600' },
     { to: '/news', icon: Newspaper, en: 'News', km: 'ព័ត៌មាន', tone: 'from-orange-500 to-red-500' },
-    { to: '/quote', icon: FileText, en: 'My quote', km: 'សុំតម្លៃ', tone: 'from-violet-500 to-purple-600' },
-    { to: '/favorites', icon: Heart, en: 'Saved', km: 'រក្សាទុក', tone: 'from-rose-500 to-pink-600' },
-    { to: '/inbox', icon: MessagesSquare, en: 'Messages', km: 'សារ', tone: 'from-sky-500 to-cyan-600' },
+    { to: '/quote', icon: FileText, en: 'My quote', km: 'សុំតម្លៃ', tone: 'from-violet-500 to-purple-600', badge: quoteCount },
+    { to: '/favorites', icon: Heart, en: 'Saved', km: 'រក្សាទុក', tone: 'from-rose-500 to-pink-600', badge: savedCount },
+    { to: '/inbox', icon: MessagesSquare, en: 'Messages', km: 'សារ', tone: 'from-sky-500 to-cyan-600', badge: unread },
     { to: '/about', icon: Info, en: 'About', km: 'អំពី', tone: 'from-slate-500 to-slate-700' },
     { to: '/contact', icon: Phone, en: 'Contact', km: 'ទំនាក់ទំនង', tone: 'from-fuchsia-500 to-pink-600' },
   ];
@@ -231,8 +226,11 @@ function AppsMenu({ km, navigate }) {
             <div className="grid grid-cols-3 gap-2">
               {apps.map((a) => (
                 <button key={a.to} type="button" onClick={() => { setOpen(false); navigate(a.to); }}
-                  className="flex flex-col items-center gap-1.5 rounded-xl p-2 text-center hover:bg-slate-50">
-                  <span className={cx('grid size-10 place-items-center rounded-xl bg-gradient-to-br text-white shadow', a.tone)}><a.icon className="size-5" /></span>
+                  className="relative flex flex-col items-center gap-1.5 rounded-xl p-2 text-center hover:bg-slate-50">
+                  <span className={cx('relative grid size-10 place-items-center rounded-xl bg-gradient-to-br text-white shadow', a.tone)}>
+                    <a.icon className="size-5" />
+                    {a.badge > 0 && <span className="absolute -right-1 -top-1 grid min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">{a.badge > 9 ? '9+' : a.badge}</span>}
+                  </span>
                   <span className="text-[11px] font-bold text-slate-600">{km ? a.km : a.en}</span>
                 </button>
               ))}
