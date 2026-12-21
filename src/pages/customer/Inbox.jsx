@@ -3,7 +3,8 @@ import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
 import { MessagesSquare, Send, ChevronLeft, Plus, Building2, CircleCheck, Phone, Headset } from 'lucide-react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../lib/api.js';
-import { useAsync, Loading, Empty, Modal, Button, Field, Input, Textarea, useToast, cx } from '../../components/ui.jsx';
+import { useAsync, Loading, Empty, Modal, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
+import { useAuth } from '../../lib/auth.jsx';
 
 const time = (s) => (s ? s.replace('T', ' ').slice(11, 16) : '');
 const day = (s) => (s ? s.slice(0, 10) : '');
@@ -94,6 +95,7 @@ function ThreadList({ threads, loading, activeId, km, T, onReload, ctx }) {
 }
 
 function Conversation({ id, km, T, toast, onChanged, onBack }) {
+  const { user } = useAuth();
   const [state, setState] = useState({ loading: true, thread: null, messages: [] });
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -142,13 +144,15 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
           return (
             <div key={m.id}>
               {showDay && <div className="my-3 flex justify-center"><span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-400 shadow-sm">{d}</span></div>}
-              <div className={cx('flex', mine ? 'justify-end' : 'justify-start')}>
-                <div className="max-w-[80%]">
-                  {!mine && <div className="mb-0.5 flex items-center gap-1 text-[11px] font-bold text-blue-700"><Building2 className="size-3" />{T('Company', 'ក្រុមហ៊ុន')}</div>}
+              <div className={cx('flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
+                {!mine && <span className="mb-5 grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm"><Building2 className="size-3.5" /></span>}
+                <div className="max-w-[78%]">
+                  {!mine && <div className="mb-0.5 flex items-center gap-1 text-[11px] font-bold text-blue-700">{T('Company', 'ក្រុមហ៊ុន')}</div>}
                   <div className={cx('whitespace-pre-wrap rounded-2xl px-3.5 py-2 text-sm shadow-sm',
                     mine ? 'rounded-br-md bg-blue-600 text-white' : 'rounded-bl-md bg-white text-slate-700 ring-1 ring-slate-200')}>{m.body}</div>
                   <div className={cx('mt-0.5 text-[10px] text-slate-400', mine ? 'text-right' : 'text-left')}>{time(m.created_at)}</div>
                 </div>
+                {mine && <Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="mb-5 !ring-0" />}
               </div>
             </div>
           );
