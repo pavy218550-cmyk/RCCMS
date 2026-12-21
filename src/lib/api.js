@@ -44,6 +44,7 @@ export async function api(path, { method = 'GET', body, params, raw = false } = 
 api.get = (p, params) => api(p, { params });
 api.post = (p, body) => api(p, { method: 'POST', body });
 api.put = (p, body) => api(p, { method: 'PUT', body });
+api.patch = (p, body) => api(p, { method: 'PATCH', body });
 api.del = (p) => api(p, { method: 'DELETE' });
 
 /** Fetch a private file with auth and return an object URL. */

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessagesSquare, LayoutGrid, Tags, Send, Plus, Pencil, Trash2, Building2, Lock, Unlock, UserRound, Newspaper, Star, Handshake, Paperclip, ImagePlus, MapPin } from 'lucide-react';
 import ChatAttachment from '../components/ChatAttachment.jsx';
+import BookingPanel from '../components/BookingPanel.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { api } from '../lib/api.js';
@@ -74,15 +75,15 @@ function Threads({ km, T, editable }) {
 
 function StaffConversation({ id, km, T, editable, onChanged }) {
   const toast = useToast();
-  const [state, setState] = useState({ loading: true, thread: null, messages: [] });
+  const [state, setState] = useState({ loading: true, thread: null, messages: [], booking: null });
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
   const fileRef = useRef(null);
   const imgRef = useRef(null);
   const load = async () => {
-    try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages }); }
-    catch (e) { setState({ loading: false, thread: null, messages: [] }); toast.error(e.message || 'Error'); }
+    try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages, booking: r.booking }); }
+    catch (e) { setState({ loading: false, thread: null, messages: [], booking: null }); toast.error(e.message || 'Error'); }
   };
   useEffect(() => { setState({ loading: true, thread: null, messages: [] }); load(); const t = setInterval(load, 15000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [id]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [state.messages.length]);
@@ -132,6 +133,7 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
           ? <Button size="sm" variant="ghost" icon={Unlock} onClick={() => setStatus('OPEN')}>{T('Reopen', 'បើកវិញ')}</Button>
           : <Button size="sm" variant="ghost" icon={Lock} onClick={() => setStatus('CLOSED')}>{T('Close', 'បិទ')}</Button>)}
       </div>
+      <BookingPanel booking={state.booking} threadId={id} canEdit={editable} km={km} onChanged={load} />
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/50 to-white px-4 py-4">
         {state.messages.map((m) => {
           const staff = m.from_side === 'STAFF';

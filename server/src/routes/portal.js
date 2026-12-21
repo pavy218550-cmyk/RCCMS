@@ -9,10 +9,28 @@ import { query, one, exec, tx, oracledb } from '../db.js';
 import { can } from '../lib/permissions.js';
 import { ah, parse, bad, forbidden, notFound, audit, notify } from '../lib/util.js';
 import { sniffMime } from './documents.js';
+import { buildKhqr } from '../../../shared/khqr.js';
 
 const r = Router();
 // Chat attachments are held in memory then written to the message row (max 8 MB, one file per message).
 const msgUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 8 * 1024 * 1024, files: 1 } });
+
+// The newest booking for a thread (there is at most one live booking per negotiation), shaped for the client.
+async function threadBooking(threadId) {
+  const b = await one(
+    `SELECT b.id, b.status, b.deposit_paid, b.currency, b.agreed_amount, b.deposit_amount, b.title,
+            TO_CHAR(b.work_date,'YYYY-MM-DD') work_date, b.project_id, b.crew_id,
+            p.name project_name, p.name_km project_name_km, c.name crew_name, c.code crew_code
+       FROM portal_bookings b LEFT JOIN projects p ON p.id = b.project_id LEFT JOIN crews c ON c.id = b.crew_id
+      WHERE b.thread_id = :t AND b.status <> 'CANCELLED' ORDER BY b.created_at DESC FETCH FIRST 1 ROWS ONLY`, { t: threadId });
+  if (!b) return null;
+  return {
+    id: b.id, status: b.status, deposit_paid: b.deposit_paid === 'Y', currency: b.currency,
+    agreed_amount: Number(b.agreed_amount), deposit_amount: Number(b.deposit_amount), title: b.title,
+    work_date: b.work_date, project_id: b.project_id, crew_id: b.crew_id,
+    project_name: b.project_name_km || b.project_name || null, crew_name: b.crew_name, crew_code: b.crew_code,
+  };
+}
 const YN = (v) => (v ? 'Y' : 'N');
 const idOut = { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32 };
 const isStaff = (u) => can(u.role, 'portal', 'view');
@@ -116,7 +134,8 @@ r.get('/threads/:id', ah(async (req, res) => {
   }));
   // Opening the thread clears the reader's unread counter for it.
   await exec(`UPDATE portal_threads SET ${mine ? 'unread_cust' : 'unread_staff'} = 0 WHERE id = :id`, { id: t.id });
-  res.json({ thread: { id: t.id, subject: t.subject, status: t.status, customer_name: t.customer_name, customer_email: t.customer_email }, messages });
+  const booking = await threadBooking(t.id);
+  res.json({ thread: { id: t.id, subject: t.subject, status: t.status, customer_name: t.customer_name, customer_email: t.customer_email }, messages, booking });
 }));
 
 // Customer starts a new negotiation.
@@ -195,6 +214,88 @@ r.patch('/threads/:id', ah(async (req, res) => {
   const status = parse(z.object({ status: z.enum(['OPEN', 'CLOSED']) }), req.body).status;
   await exec(`UPDATE portal_threads SET status = :s WHERE id = :id`, { s: status, id: t.id });
   await audit(req, 'PORTAL_THREAD_STATUS', 'portal_threads', t.id, { status: t.status }, { status });
+  res.json({ ok: true });
+}));
+
+// ---------------------------------------------------------------- bookings (deposit + scheduled work date)
+// Lists for the staff booking form: active crews (with their project) and projects to pick from.
+r.get('/booking-options', ah(async (req, res) => {
+  if (!canEdit(req.user)) throw forbidden();
+  const crews = await query(`SELECT id, code, name, project_id FROM crews WHERE status = 'ACTIVE' ORDER BY code`);
+  const projects = await query(`SELECT id, code, name, name_km FROM projects WHERE status IN ('ACTIVE','PLANNED','COMPLETED') ORDER BY created_at DESC`);
+  res.json({ crews, projects });
+}));
+
+const bookingSchema = z.object({
+  agreed_amount: z.coerce.number().min(0).max(1e12),
+  deposit_amount: z.coerce.number().min(0).max(1e12),
+  currency: z.enum(['USD', 'KHR']).default('USD'),
+  work_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a work date'),
+  project_id: z.string().max(32).optional().nullable(),
+  crew_id: z.string().max(32).optional().nullable(),
+  title: z.string().trim().max(240).optional().nullable(),
+});
+
+// Staff record a booking on a thread (one live booking per thread — a new one replaces the old).
+r.post('/threads/:id/booking', ah(async (req, res) => {
+  if (!canEdit(req.user)) throw forbidden();
+  const { t } = await loadThread(req.params.id, req.user);
+  const b = parse(bookingSchema, req.body);
+  if (b.deposit_amount > b.agreed_amount) throw bad('Deposit cannot be more than the agreed amount');
+  await tx(async (db) => {
+    await db.exec(`UPDATE portal_bookings SET status = 'CANCELLED', updated_at = SYSTIMESTAMP WHERE thread_id = :t AND status IN ('PENDING','PAID')`, { t: t.id });
+    await db.exec(
+      `INSERT INTO portal_bookings (thread_id, customer_id, project_id, crew_id, title, agreed_amount, deposit_amount, currency, work_date, created_by)
+       VALUES (:t, :cu, :pj, :cr, :ti, :ag, :dp, :cc, TO_DATE(:wd,'YYYY-MM-DD'), :by)`,
+      { t: t.id, cu: t.customer_id, pj: b.project_id || null, cr: b.crew_id || null, ti: b.title || t.subject,
+        ag: b.agreed_amount, dp: b.deposit_amount, cc: b.currency, wd: b.work_date, by: req.user.id });
+    await audit(req, 'PORTAL_BOOKING_CREATE', 'portal_threads', t.id, null, { work_date: b.work_date, deposit: b.deposit_amount }, db);
+    await notify(db, { userId: t.customer_id, title: '🧾 Booking ready', message: `Deposit ${b.currency} ${b.deposit_amount} · go-date ${b.work_date}. Open the chat to pay by QR.`, link: '/inbox' });
+  });
+  res.status(201).json({ booking: await threadBooking(t.id) });
+}));
+
+async function loadBooking(id, user) {
+  const b = await one(`SELECT b.*, t.customer_id t_customer FROM portal_bookings b JOIN portal_threads t ON t.id = b.thread_id WHERE b.id = :id`, { id });
+  if (!b) throw notFound('Booking not found');
+  const mine = user.role === 'CUSTOMER';
+  if (mine && b.customer_id !== user.id) throw forbidden();
+  if (!mine && !isStaff(user)) throw forbidden();
+  return { b, mine };
+}
+
+// The deposit KHQR (built on the server, company account + the deposit amount).
+r.get('/bookings/:id/khqr', ah(async (req, res) => {
+  const { b } = await loadBooking(req.params.id, req.user);
+  const acct = (await one(`SELECT setting_value v FROM company_settings WHERE setting_key = 'company_bakong'`))?.v;
+  const name = (await one(`SELECT setting_value v FROM company_settings WHERE setting_key = 'company_name_en'`))?.v || 'RCCMS';
+  if (!acct) throw bad('The company has not set a Bakong account yet');
+  const amount = Number(b.deposit_amount) || 0;
+  const currency = b.currency === 'KHR' ? 'KHR' : 'USD';
+  const qr = buildKhqr({ bakongId: acct, name, amount, currency, bill: String(b.id).slice(0, 25), purpose: 'Deposit' });
+  res.json({ qr, name, amount, currency, bakong_id: acct, paid: b.deposit_paid === 'Y' });
+}));
+
+// Mark the deposit as paid (customer taps after scanning, or staff confirms). No auto-verify in this demo.
+r.post('/bookings/:id/paid', ah(async (req, res) => {
+  const { b, mine } = await loadBooking(req.params.id, req.user);
+  if (b.deposit_paid === 'Y') return res.json({ booking: await threadBooking(b.thread_id) });
+  await tx(async (db) => {
+    await db.exec(`UPDATE portal_bookings SET deposit_paid = 'Y', status = 'PAID', deposit_paid_at = SYSTIMESTAMP, updated_at = SYSTIMESTAMP WHERE id = :id`, { id: b.id });
+    await audit(req, 'PORTAL_BOOKING_PAID', 'portal_bookings', b.id, null, null, db);
+    if (mine) await notify(db, { role: 'ADMIN', title: '💰 Deposit paid', message: `${req.user.name || req.user.email} paid the deposit (${b.currency} ${Number(b.deposit_amount)}).`, link: '/portal' });
+    else await notify(db, { userId: b.customer_id, title: '💰 Deposit received', message: 'Thank you — your deposit is recorded.', link: '/inbox' });
+  });
+  res.json({ booking: await threadBooking(b.thread_id) });
+}));
+
+// Staff update a booking's status (mark the job done, or cancel it).
+r.patch('/bookings/:id', ah(async (req, res) => {
+  if (!canEdit(req.user)) throw forbidden();
+  const { b } = await loadBooking(req.params.id, req.user);
+  const status = parse(z.object({ status: z.enum(['DONE', 'CANCELLED']) }), req.body).status;
+  await exec(`UPDATE portal_bookings SET status = :s, updated_at = SYSTIMESTAMP WHERE id = :id`, { s: status, id: b.id });
+  await audit(req, 'PORTAL_BOOKING_STATUS', 'portal_bookings', b.id, { status: b.status }, { status });
   res.json({ ok: true });
 }));
 

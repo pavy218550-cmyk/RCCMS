@@ -6,6 +6,7 @@ import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, Modal, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import ChatAttachment from '../../components/ChatAttachment.jsx';
+import BookingPanel from '../../components/BookingPanel.jsx';
 
 const time = (s) => (s ? s.replace('T', ' ').slice(11, 16) : '');
 const day = (s) => (s ? s.slice(0, 10) : '');
@@ -97,7 +98,7 @@ function ThreadList({ threads, loading, activeId, km, T, onReload, ctx }) {
 
 function Conversation({ id, km, T, toast, onChanged, onBack }) {
   const { user } = useAuth();
-  const [state, setState] = useState({ loading: true, thread: null, messages: [] });
+  const [state, setState] = useState({ loading: true, thread: null, messages: [], booking: null });
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef(null);
@@ -105,10 +106,10 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
   const imgRef = useRef(null);
 
   const load = async () => {
-    try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages }); }
-    catch (e) { setState({ loading: false, thread: null, messages: [] }); toast.error(e.message || 'Error'); }
+    try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages, booking: r.booking }); }
+    catch (e) { setState({ loading: false, thread: null, messages: [], booking: null }); toast.error(e.message || 'Error'); }
   };
-  useEffect(() => { setState({ loading: true, thread: null, messages: [] }); load(); const t = setInterval(load, 12000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [id]);
+  useEffect(() => { setState({ loading: true, thread: null, messages: [], booking: null }); load(); const t = setInterval(load, 12000); return () => clearInterval(t); /* eslint-disable-next-line */ }, [id]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [state.messages.length]);
 
   const send = async () => {
@@ -160,6 +161,8 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
         <a href={`tel:`} onClick={(e) => e.preventDefault()} className="grid size-9 place-items-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-blue-600" title={T('Call', 'ហៅ')}><Phone className="size-[18px]" /></a>
         <span className="grid size-9 place-items-center rounded-full text-slate-400" title={T('Support', 'ជំនួយ')}><Headset className="size-[18px]" /></span>
       </div>
+
+      <BookingPanel booking={state.booking} threadId={id} canEdit={false} km={km} onChanged={load} />
 
       <div className="no-scrollbar flex-1 space-y-2 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-blue-50/30 px-4 py-4">
         {state.messages.map((m) => {

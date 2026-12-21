@@ -44,6 +44,7 @@ import applications, { publicApply } from './routes/applications.js';
 import portal from './routes/portal.js';
 import { startBot, stopBot } from './telegram/bot.js';
 import { startNotifyBot, stopNotifyBot } from './telegram/notifybot.js';
+import { startBookingReminders, stopBookingReminders } from './lib/bookingReminders.js';
 
 const app = express();
 app.set('trust proxy', 'loopback');
@@ -162,9 +163,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   const server = app.listen(port, () => console.log(`RCCMS API on http://localhost:${port}`));
   startBot(); // Telegram: only when TELEGRAM_BOT_TOKEN is set
   startNotifyBot(); // second bot for notifications: only when TELEGRAM_NOTIFY_BOT_TOKEN is set
+  startBookingReminders(); // remind the customer + crew as a booked work date nears
   if (!fieldCryptEnabled()) console.warn('WARNING: DATA_ENC_KEY is not set — ID numbers, bank accounts and addresses are stored WITHOUT encryption. Run: npm run data:key');
   if (!vaultEnabled()) console.warn('WARNING: DOCS_ENC_KEY is not set — uploaded documents are stored WITHOUT encryption. Run: npm run vault:key');
-  const stop = async () => { stopBot(); stopNotifyBot(); server.close(); await closePool(); process.exit(0); };
+  const stop = async () => { stopBot(); stopNotifyBot(); stopBookingReminders(); server.close(); await closePool(); process.exit(0); };
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
 }
