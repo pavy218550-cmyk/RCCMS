@@ -12,6 +12,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { api } from '../lib/api.js';
 import { cx, Avatar } from './ui.jsx';
 import { useFavorites, useQuote, useOpenStatus } from '../lib/portal.js';
+import { useNotifications, ensureNotifyPermission } from '../lib/notifier.jsx';
 import LangSwitch from './LangSwitch.jsx';
 
 const NAV = [
@@ -121,6 +122,47 @@ function ScrollProgress() {
   return <motion.div style={{ scaleX: x }} className="fixed inset-x-0 top-0 z-50 h-0.5 origin-left bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500" />;
 }
 
+function NotifyBell({ km, navigate }) {
+  const { rows, unread, markAllRead, reload } = useNotifications({ interval: 25000 });
+  const [open, setOpen] = useState(false);
+  const go = (link) => navigate(link === '/profile' || link === '/preferences' ? '/account' : (link || '/inbox'));
+  const toggle = () => { ensureNotifyPermission(); if (!open) reload(); setOpen((o) => !o); };
+  return (
+    <div className="relative">
+      <button type="button" onClick={toggle} title={km ? 'ការជូនដំណឹង' : 'Notifications'} aria-label={km ? 'ការជូនដំណឹង' : 'Notifications'}
+        className="relative grid size-9 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100">
+        <Bell className={cx('size-[18px]', unread > 0 && 'origin-top animate-[wiggle_1s_ease-in-out_2]')} />
+        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">{unread > 9 ? '9+' : unread}</span>}
+      </button>
+      <AnimatePresence>
+        {open && (<>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} />
+          <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
+            className="absolute right-0 z-20 mt-2 w-[min(88vw,340px)] overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2.5">
+              <b className="text-sm text-navy-800">{km ? 'ការជូនដំណឹង' : 'Notifications'}</b>
+              {unread > 0 && <button type="button" className="text-xs font-semibold text-amber-600 hover:underline" onClick={markAllRead}>{km ? 'អានទាំងអស់' : 'Mark all read'}</button>}
+            </div>
+            <div className="max-h-[60vh] overflow-y-auto p-1.5">
+              {(!rows || rows.length === 0) && <div className="px-3 py-8 text-center text-sm text-slate-400">{km ? 'មិនទាន់មានការជូនដំណឹង' : 'No notifications yet'}</div>}
+              {(rows || []).map((n) => (
+                <button key={n.id} type="button" onClick={() => { setOpen(false); go(n.link); }}
+                  className={cx('flex w-full items-start gap-2.5 rounded-xl px-3 py-2.5 text-left transition hover:bg-slate-50', n.is_read === 'N' && 'bg-amber-50/60')}>
+                  <span className={cx('mt-1.5 size-2 shrink-0 rounded-full', n.is_read === 'N' ? 'bg-amber-500' : 'bg-slate-200')} />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-navy-800">{n.title}</span>
+                    {n.message && <span className="mt-0.5 block text-xs leading-snug text-slate-500 line-clamp-2">{n.message}</span>}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </motion.div>
+        </>)}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function IconBtn({ icon: Icon, badge, label, onClick, tone = 'slate' }) {
   const tones = { slate: 'text-slate-500 hover:bg-slate-100', rose: 'text-rose-500 hover:bg-rose-50', amber: 'text-amber-600 hover:bg-amber-50' };
   return (
@@ -177,7 +219,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
     <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-3 sm:px-4">
         <NavLink to="/home" className="flex min-w-0 shrink items-center gap-2.5">
-          <img src="/brand/rccms-logo.png" alt="RCCMS" className="size-10 shrink-0 rounded-xl object-cover shadow ring-1 ring-black/5" />
+          <img src="/brand/logo-mark.png" alt="RCCMS" className="size-10 shrink-0 object-contain drop-shadow-sm" />
           <div className="hidden min-w-0 leading-tight sm:block">
             <div className="max-w-[150px] truncate text-sm font-extrabold text-navy-800 xl:max-w-[220px]">{(km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS'}</div>
             <span className={cx('hidden items-center gap-1 whitespace-nowrap text-[11px] font-bold xl:inline-flex', status.open ? 'text-emerald-600' : 'text-slate-400')}>
@@ -191,6 +233,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
 
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           <IconBtn icon={Search} label={km ? 'ស្វែងរក' : 'Search'} onClick={openSearch} />
+          <NotifyBell km={km} navigate={navigate} />
           <AppsMenu km={km} navigate={navigate} quoteCount={quote.count} savedCount={fav.count} unread={unread} />
           <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
           <LangSwitch className="hidden bg-white shadow-sm ring-1 ring-slate-200 lg:flex" />
@@ -448,7 +491,7 @@ function Footer({ company, km }) {
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <div className="flex items-center gap-2.5">
-            <img src="/brand/rccms-logo.png" alt="RCCMS" className="size-10 rounded-xl object-cover ring-1 ring-white/10" />
+            <img src="/brand/logo-mark.png" alt="RCCMS" className="size-10 object-contain" />
             <div className="text-lg font-extrabold text-white">{name}</div>
           </div>
           <p className="mt-3 max-w-md text-sm text-slate-400">{km ? 'ក្រុមហ៊ុនសាងសង់ផ្លូវ និងហេដ្ឋារចនាសម្ព័ន្ធ — គុណភាព ទាន់ពេល ក្នុងថវិកា។' : 'Road & infrastructure construction — quality work, on time and on budget.'}</p>

@@ -1,0 +1,15 @@
+<svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="RCCMS">
+  <rect width="64" height="64" rx="15" fill="#111111"/>
+  <rect x="1.25" y="1.25" width="61.5" height="61.5" rx="13.75" fill="none" stroke="#f5b100" stroke-opacity="0.25" stroke-width="1.5"/>
+  <!-- sun / vanishing point accent -->
+  <circle cx="32" cy="13.5" r="4.2" fill="#f5b100"/>
+  <!-- road surface -->
+  <path d="M19 53 L29.4 20 H34.6 L45 53 Z" fill="#262626"/>
+  <!-- road edges -->
+  <path d="M19 53 L29.4 20" stroke="#f5b100" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M45 53 L34.6 20" stroke="#f5b100" stroke-width="2.6" stroke-linecap="round"/>
+  <!-- centre dashes in perspective -->
+  <path d="M31.4 23 h1.2 l.45 5 h-2.1 Z" fill="#f5b100"/>
+  <path d="M30.6 31.5 h2.8 l.55 6.5 h-3.9 Z" fill="#f5b100"/>
+  <path d="M29.5 42 h5 l.75 9.5 h-6.5 Z" fill="#f5b100"/>
+</svg>
