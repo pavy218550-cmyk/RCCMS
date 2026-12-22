@@ -7,6 +7,7 @@ import { MotionConfig } from 'framer-motion';
 import { api } from './api.js';
 import { useAuth } from './auth.jsx';
 import { PREF_DEFAULTS } from '../../shared/prefs.js';
+import { resolveFonts } from './branding.js';
 
 let cache = null; let cacheUser = null; let loading = null;
 const subs = new Set();
@@ -50,11 +51,13 @@ export const FONTS = {
 export function applyFont(key) {
   const h = document.documentElement;
   const f = FONTS[key];
-  if (!f || key === 'battambang') { h.style.removeProperty('--font-sans'); h.style.removeProperty('--font-khmer'); return; }
+  // A personal font is an override on top of the company default; record it (or clear it) and let the
+  // shared resolver in lib/branding.js settle who wins (personal > company > built-in default).
+  if (!f || key === 'battambang') { delete h.dataset.userFont; resolveFonts(h); return; }
   f.load().catch(() => {});
   const latin = key === 'system' ? '' : '"Inter Variable", ';
-  h.style.setProperty('--font-sans', `${latin}${f.family}, system-ui, sans-serif`);
-  h.style.setProperty('--font-khmer', `${f.family}, ${latin}sans-serif`);
+  h.dataset.userFont = JSON.stringify({ sans: `${latin}${f.family}, system-ui, sans-serif`, khmer: `${f.family}, ${latin}sans-serif` });
+  resolveFonts(h);
 }
 
 export function PrefsEffects({ children }) {

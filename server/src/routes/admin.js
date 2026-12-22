@@ -208,7 +208,7 @@ export const settings = Router();
 settings.get('/public', ah(async (req, res) => {
   const s = await getSettings();
   const keys = ['company_name_en', 'company_name_km', 'company_logo', 'company_address', 'company_phone', 'company_email', 'public_url', 'default_currency', 'default_language', 'work_start', 'work_end',
-    'brand_color', 'brand_color_dark', 'nav_color', 'ui_motion'];
+    'brand_color', 'brand_color_dark', 'nav_color', 'ui_motion', 'ui_font'];
   const rate = await one('SELECT usd_to_khr, rate_date FROM exchange_rates ORDER BY rate_date DESC, created_at DESC FETCH FIRST 1 ROWS ONLY');
   res.json({ ...Object.fromEntries(keys.map((k) => [k, s[k] ?? null])), exchange_rate: rate ? Number(rate.usd_to_khr) : 4100, rate_date: rate?.rate_date });
 }));

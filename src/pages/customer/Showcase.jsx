@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -13,6 +13,8 @@ import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, CountUp, cx } from '../../components/ui.jsx';
 import { useFavorites } from '../../lib/portal.js';
 
+const Excavator3D = lazy(() => import('../../components/Excavator3D.jsx'));
+
 const money = (v) => (v == null ? null : '$' + Number(v).toLocaleString('en-US'));
 const compact = (v) => {
   const n = Number(v) || 0;
@@ -25,6 +27,7 @@ const SVC_ICONS = [Route, Truck, HardHat, Ruler, Settings, Hammer, Wrench, Build
 
 export default function Showcase() {
   const { lang } = useI18n();
+  const { company } = useAuth();
   const km = lang === 'km';
   const T = (en, k) => (km ? k : en);
   const stats = useAsync(() => api.get('/portal/stats'), []);
@@ -69,6 +72,7 @@ export default function Showcase() {
         </section>
       </div>
 
+      <Machine3D km={km} T={T} accent={company?.brand_color || '#f5b100'} />
       <ServicesGrid km={km} T={T} data={services.data || []} loading={services.loading} />
       <AboutHome km={km} T={T} stats={s} />
       <RecentProjects km={km} T={T} projects={allProjects} loading={projects.loading} />
@@ -84,6 +88,35 @@ export default function Showcase() {
       <Faq km={km} T={T} />
       <CtaBanner km={km} T={T} />
     </div>
+  );
+}
+
+/* Interactive 3D excavator — a wow-factor showpiece the visitor can spin with the mouse/finger. */
+function Machine3D({ km, T, accent }) {
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-neutral-950 via-[#101828] to-neutral-900 text-white shadow-2xl ring-1 ring-white/10">
+      <div className="pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(circle at 20% 10%, rgba(245,177,0,.35), transparent 45%), radial-gradient(circle at 85% 90%, rgba(245,177,0,.18), transparent 50%)' }} />
+      {/* subtle grid floor */}
+      <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px)', backgroundSize: '34px 34px', maskImage: 'linear-gradient(to bottom, transparent, black 40%)' }} />
+      <div className="relative grid items-center gap-2 p-6 sm:p-8 lg:grid-cols-[1fr_1.1fr]">
+        <div className="max-w-md">
+          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/30">
+            <Sparkles className="size-3.5" />{T('3D · interactive', 'ត្រីមាត្រ · អន្តរកម្ម')}
+          </div>
+          <h2 className="text-2xl font-black leading-tight sm:text-3xl">{T('Our machinery, in ', 'គ្រឿងចក្ររបស់យើង ')}<span className="text-amber-400">{T('3D', 'បែប 3D')}</span></h2>
+          <p className="mt-3 text-sm text-neutral-300">{T('Drag to spin the excavator and see it from every angle — the same quality equipment we bring to your site.', 'អូសដើម្បីបង្វិលម៉ាស៊ីនជីក មើលបានគ្រប់ទិស — ជាគ្រឿងចក្រគុណភាពដូចយើងនាំទៅកាន់ការងាររបស់អ្នក។')}</p>
+          <div className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-semibold text-neutral-300 ring-1 ring-white/10">
+            <ArrowLeft className="size-3.5 text-amber-400" /><ArrowRight className="size-3.5 text-amber-400" />{T('Drag to rotate', 'អូសដើម្បីបង្វិល')}
+          </div>
+        </div>
+        <div className="relative min-h-[300px]">
+          <Suspense fallback={<div className="grid h-[320px] place-items-center text-xs font-semibold text-white/40">3D…</div>}>
+            <Excavator3D accent={accent} height={340} className="relative" />
+          </Suspense>
+        </div>
+      </div>
+      <div className="road-stripe absolute inset-x-0 bottom-0 h-1.5 opacity-80" />
+    </section>
   );
 }
 

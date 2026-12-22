@@ -4,7 +4,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { date, dateTime, todayKH } from '../lib/format.js';
-import { applyBranding, DEFAULT_ACCENT, DEFAULT_DARK } from '../lib/branding.js';
+import { applyBranding, DEFAULT_ACCENT, DEFAULT_DARK, FONT_LABELS } from '../lib/branding.js';
 import { SimpleTable } from '../components/DataTable.jsx';
 import { TypeManager } from '../components/CustomerWidgets.jsx';
 import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Tabs, Textarea, cx, useAsync, useToast } from '../components/ui.jsx';
@@ -102,19 +102,20 @@ function Appearance({ km, onSaved }) {
   const [accent, setAccent] = useState(company?.brand_color || DEFAULT_ACCENT);
   const [dark, setDark] = useState(company?.nav_color || DEFAULT_DARK);
   const [motion, setMotion] = useState(company?.ui_motion === 'off' ? 'off' : 'on');
+  const [font, setFont] = useState(company?.ui_font || 'battambang');
   const [logo, setLogo] = useState(company?.company_logo || null);
   const [busy, setBusy] = useState(false);
 
   // Live preview while editing; put the saved look back when leaving without saving.
-  useEffect(() => { applyBranding({ brand_color: accent, nav_color: dark, ui_motion: motion }); }, [accent, dark, motion]);
+  useEffect(() => { applyBranding({ brand_color: accent, nav_color: dark, ui_motion: motion, ui_font: font }); }, [accent, dark, motion, font]);
   useEffect(() => () => applyBranding(companyRef.current), []);
 
   const save = async () => {
     setBusy(true);
-    try { await api.put('/settings', { brand_color: accent, nav_color: dark, ui_motion: motion }); toast.success(T('Appearance saved', 'បានរក្សាទុករូបរាង')); onSaved?.(); }
+    try { await api.put('/settings', { brand_color: accent, nav_color: dark, ui_motion: motion, ui_font: font }); toast.success(T('Appearance saved', 'បានរក្សាទុករូបរាង')); onSaved?.(); }
     catch (e) { toast.error(e); } finally { setBusy(false); }
   };
-  const reset = () => { setAccent(DEFAULT_ACCENT); setDark(DEFAULT_DARK); setMotion('on'); };
+  const reset = () => { setAccent(DEFAULT_ACCENT); setDark(DEFAULT_DARK); setMotion('on'); setFont('battambang'); };
   const uploadLogo = async (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
@@ -165,9 +166,18 @@ function Appearance({ km, onSaved }) {
           </div>
         </div>
 
-        <Field label={T('Animations', 'ចលនា (Animations)')} className="max-w-xs">
-          <Select value={motion} onChange={(e) => setMotion(e.target.value)} options={[{ value: 'on', label: T('On', 'បើក') }, { value: 'off', label: T('Off (calm, faster)', 'បិទ (ស្ងប់, លឿន)') }]} />
-        </Field>
+        <div className="grid gap-5 sm:grid-cols-2">
+          <Field label={T('Font', 'ពុម្ពអក្សរ (Font)')}>
+            <Select value={font} onChange={(e) => setFont(e.target.value)}
+              options={Object.entries(FONT_LABELS).map(([k, v]) => ({ value: k, label: km ? v.km : v.en }))} />
+            <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-base text-navy-800">
+              {T('The quick brown fox — 1234', 'អក្សរខ្មែរ គំរូ ១២៣៤ ABC')}
+            </div>
+          </Field>
+          <Field label={T('Animations', 'ចលនា (Animations)')}>
+            <Select value={motion} onChange={(e) => setMotion(e.target.value)} options={[{ value: 'on', label: T('On', 'បើក') }, { value: 'off', label: T('Off (calm, faster)', 'បិទ (ស្ងប់, លឿន)') }]} />
+          </Field>
+        </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <Button variant="ghost" icon={RotateCcw} onClick={reset}>{T('Reset colours', 'ពណ៌ដើម')}</Button>

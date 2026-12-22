@@ -4,6 +4,7 @@ import { AnimatePresence, motion, animate, useInView } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle, Inbox, SearchX, ArrowLeft } from 'lucide-react';
 import { useEnum, useI18n } from '../lib/i18n.jsx';
 import { initials } from '../lib/format.js';
+import { useTilt } from './useTilt.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
 
@@ -124,18 +125,23 @@ const STAT_ICON = {
 };
 export function StatCard({ icon: Icon, label, value, format, sub, subTone = 'text-green-600', tone = 'blue', onClick, delay = 0 }) {
   const iconCls = STAT_ICON[tone] || STAT_ICON.blue;
+  const tilt = useTilt({ max: 9 });
   return (
-    <motion.button type="button" onClick={onClick} initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.4 }}
-      whileHover={{ y: -4 }} className={cx('stat-card group relative flex w-full items-center gap-4 overflow-hidden rounded-2xl bg-gradient-to-br from-navy-700 via-navy-800 to-navy-950 p-4 text-left text-white shadow-lg shadow-navy-900/25 transition', onClick ? 'cursor-pointer' : 'cursor-default')}>
-      <span className="stat-brush pointer-events-none absolute -right-10 -top-6 h-24 w-56 opacity-25" />
-      <Icon className="pointer-events-none absolute -bottom-3 -right-2 size-20 text-white/10 transition duration-500 group-hover:-rotate-12 group-hover:scale-110" strokeWidth={1.6} />
-      <div className={cx('stat-icon relative grid size-12 shrink-0 place-items-center rounded-xl shadow-lg transition group-hover:scale-105 sm:size-14 sm:rounded-2xl', iconCls)}>
-        <Icon className="size-6 sm:size-7" strokeWidth={2.2} />
-      </div>
-      <div className="relative min-w-0">
-        <div className="stat-num font-display truncate text-2xl font-extrabold"><CountUp value={value} format={format} /></div>
-        <div className="truncate text-[13px] font-semibold text-white/90">{label}</div>
-        {sub && <div className="stat-sub mt-1 inline-flex max-w-full truncate rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">{sub}</div>}
+    <motion.button type="button" onClick={onClick} ref={tilt.outer} onPointerMove={tilt.onPointerMove} onPointerLeave={tilt.onPointerLeave}
+      initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ delay, duration: 0.4 }}
+      whileHover={{ y: -4 }} className={cx('stat-card group relative block w-full overflow-hidden rounded-2xl bg-gradient-to-br from-navy-700 via-navy-800 to-navy-950 p-4 text-left text-white shadow-lg shadow-navy-900/25 transition [perspective:900px]', onClick ? 'cursor-pointer' : 'cursor-default')}>
+      <div ref={tilt.inner} className="relative flex w-full items-center gap-4 transition-transform duration-200 ease-out [transform-style:preserve-3d] will-change-transform">
+        <span className="stat-brush pointer-events-none absolute -right-10 -top-6 h-24 w-56 opacity-25" />
+        <Icon className="pointer-events-none absolute -bottom-3 -right-2 size-20 text-white/10 transition duration-500 group-hover:-rotate-12 group-hover:scale-110" strokeWidth={1.6} />
+        <div className={cx('stat-icon relative grid size-12 shrink-0 place-items-center rounded-xl shadow-lg transition group-hover:scale-105 sm:size-14 sm:rounded-2xl [transform:translateZ(45px)]', iconCls)}>
+          <Icon className="size-6 sm:size-7" strokeWidth={2.2} />
+        </div>
+        <div className="relative min-w-0 [transform:translateZ(28px)]">
+          <div className="stat-num font-display truncate text-2xl font-extrabold"><CountUp value={value} format={format} /></div>
+          <div className="truncate text-[13px] font-semibold text-white/90">{label}</div>
+          {sub && <div className="stat-sub mt-1 inline-flex max-w-full truncate rounded-full bg-brand/15 px-2 py-0.5 text-[11px] font-semibold text-amber-300">{sub}</div>}
+        </div>
+        <span ref={tilt.glareRef} className="pointer-events-none absolute inset-0 rounded-2xl opacity-0 transition-opacity duration-200" />
       </div>
     </motion.button>
   );
