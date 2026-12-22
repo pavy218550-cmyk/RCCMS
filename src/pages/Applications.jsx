@@ -1,12 +1,13 @@
 // HR: job applications from the public page and the Telegram bot. Open one to see the selfie and the card,
 // accept / reject (a Telegram applicant is told), or "Hire" → the new-employee form opens already filled in.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ClipboardSignature, Phone, Send, UserPlus, CheckCircle2, XCircle, Eye, Globe, ExternalLink, Copy, BadgeCheck } from 'lucide-react';
+import { ClipboardSignature, Phone, Send, UserPlus, CheckCircle2, XCircle, Eye, Globe, ExternalLink, Copy, BadgeCheck, Megaphone, Check, FileText } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { dateTime } from '../lib/format.js';
+import { SKILLS } from '../../shared/skills.js';
 import { SkillChips } from '../components/SkillPicker.jsx';
 import { Badge, Button, Card, Empty, ErrorBox, Loading, Modal, PageHeader, Tabs, Textarea, cx, useAsync, useToast } from '../components/ui.jsx';
 
@@ -50,11 +51,21 @@ function Detail({ id, onClose, onChange }) {
       {q.error ? <ErrorBox error={q.error} /> : !a ? <Loading rows={4} /> : (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-[160px,1fr]">
-            {a.files.map((f) => (
+            {a.files.map((f) => (f.url.startsWith('data:application/pdf') ? (
+              <a key={f.kind} href={f.url} target="_blank" rel="noreferrer"
+                className="flex items-center gap-3 rounded-2xl bg-slate-50 px-4 py-3 ring-1 ring-black/10 transition hover:bg-slate-100">
+                <span className="grid size-10 place-items-center rounded-xl bg-red-100 text-red-600"><FileText className="size-5" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold text-navy-800">{km ? 'CV (PDF)' : 'CV (PDF)'}</span>
+                  <span className="block text-xs text-slate-500">{km ? 'ចុចដើម្បីបើក' : 'Click to open'}</span>
+                </span>
+                <ExternalLink className="size-4 text-slate-400" />
+              </a>
+            ) : (
               <a key={f.kind} href={f.url} target="_blank" rel="noreferrer" className={cx('block overflow-hidden rounded-2xl ring-1 ring-black/10', f.kind === 'PHOTO' ? 'aspect-[3/4]' : 'aspect-[1.585]')}>
                 <img src={f.url} alt={f.kind} className="size-full object-cover" />
               </a>
-            ))}
+            )))}
           </div>
           <dl className="grid grid-cols-[auto,1fr] gap-x-4 gap-y-1.5 text-sm">
             <dt className="text-slate-500">{km ? 'ស្ថានភាព' : 'Status'}</dt><dd><StatusBadge s={a.status} km={km} />{a.emp_code && <span className="ml-2 font-mono text-xs">{a.emp_code}</span>}</dd>
@@ -94,6 +105,85 @@ function Detail({ id, onClose, onChange }) {
   );
 }
 
+/** HR announces what the company is recruiting for: open/closed + which positions (skills) are wanted. */
+function RecruitingPanel({ km, onChanged }) {
+  const toast = useToast();
+  const { can } = useAuth();
+  const editable = can('recruitment', 'edit');
+  const [cfg, setCfg] = useState(null);
+  const [open, setOpen] = useState(true);
+  const [needs, setNeeds] = useState({}); // { skillCode: howManyNeeded }
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const fromCfg = (r) => Object.fromEntries((r.skills || []).map((s) => [s.code, s.count || 1]));
+  useEffect(() => { api.get('/applications/recruiting').then((r) => { setCfg(r); setOpen(r.open); setNeeds(fromCfg(r)); }).catch(() => setCfg({ open: true, skills: [] })); }, []);
+  if (!cfg) return null;
+  const picked = Object.keys(needs);
+  const totalNeeded = Object.values(needs).reduce((a, b) => a + (Number(b) || 0), 0);
+  const toggleSkill = (code) => { if (!editable) return; setDirty(true); setNeeds((n) => { const x = { ...n }; if (code in x) delete x[code]; else x[code] = 1; return x; }); };
+  const setCount = (code, v) => { if (!editable) return; setDirty(true); const c = Math.max(1, Math.min(99, Math.round(Number(v) || 1))); setNeeds((n) => ({ ...n, [code]: c })); };
+  const setOpenV = (v) => { if (!editable) return; setDirty(true); setOpen(v); };
+  const save = async () => {
+    setBusy(true);
+    try {
+      const skills = Object.entries(needs).map(([code, count]) => ({ code, count: Number(count) || 1 }));
+      const r = await api.put('/applications/recruiting', { open, skills });
+      setCfg(r); setOpen(r.open); setNeeds(fromCfg(r)); setDirty(false); toast.success(km ? 'បានរក្សាទុក' : 'Saved'); onChanged?.();
+    } catch (e) { toast.error(e.message); } finally { setBusy(false); }
+  };
+  return (
+    <Card className="mb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="grid size-9 place-items-center rounded-xl bg-amber-100 text-amber-700"><Megaphone className="size-5" /></span>
+          <div>
+            <div className="font-bold text-navy-800">{km ? 'កំពុងជ្រើសរើសបុគ្គលិក' : 'Currently recruiting'}</div>
+            <div className="text-xs text-slate-500">{km ? 'ប្រាប់សាធារណជនថាយើងកំពុងរកផ្នែកណា — បង្ហាញលើទំព័រដាក់ពាក្យ។' : 'Tell the public which positions you want — shown on the apply page.'}</div>
+          </div>
+        </div>
+        <label className={cx('flex items-center gap-2 rounded-full px-3 py-1.5 text-sm font-bold ring-1', open ? 'bg-green-50 text-green-700 ring-green-200' : 'bg-slate-100 text-slate-500 ring-slate-200', !editable && 'opacity-70')}>
+          <button type="button" role="switch" aria-checked={open} disabled={!editable} onClick={() => setOpenV(!open)}
+            className={cx('relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition', open ? 'bg-green-500' : 'bg-slate-300')}>
+            <span className={cx('inline-block size-4 rounded-full bg-white shadow transition', open ? 'translate-x-6' : 'translate-x-1')} />
+          </button>
+          {open ? (km ? 'បើកទទួលពាក្យ' : 'Accepting applications') : (km ? 'បិទទទួលពាក្យ' : 'Closed')}
+        </label>
+      </div>
+      <div className="mt-4 flex flex-wrap gap-2">
+        {SKILLS.map((s) => {
+          const on = s.code in needs;
+          return (
+            <div key={s.code} className={cx('inline-flex items-center gap-1 rounded-full py-1 pl-3 pr-1 text-sm font-semibold ring-1 transition',
+              on ? 'bg-brand/90 text-navy-900 ring-brand' : 'bg-white/70 text-slate-500 ring-slate-200')}>
+              <button type="button" onClick={() => toggleSkill(s.code)} disabled={!editable} className={cx('inline-flex items-center gap-1.5', !editable && 'cursor-default')}>
+                <span>{s.emoji}</span>{km ? s.km : s.en}
+              </button>
+              {on ? (
+                <span className="ml-1 inline-flex items-center gap-0.5 rounded-full bg-navy-900/10 px-1">
+                  <input type="number" min={1} max={99} value={needs[s.code]} disabled={!editable}
+                    onChange={(e) => setCount(s.code, e.target.value)} aria-label={km ? 'ចំនួននាក់' : 'How many'}
+                    className="w-10 bg-transparent text-center text-sm font-black text-navy-900 outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" />
+                  <span className="pr-1 text-[11px] font-bold text-navy-900/70">{km ? 'នាក់' : 'ppl'}</span>
+                </span>
+              ) : <span className="grid size-6 place-items-center rounded-full text-slate-400">+</span>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="mt-3 text-xs text-slate-400">
+        {picked.length === 0
+          ? (km ? 'មិនបានជ្រើសផ្នែកណាទេ → ទំព័រដាក់ពាក្យបង្ហាញគ្រប់ផ្នែក (ទូទៅ)។' : 'No positions picked → the apply page shows all positions (general hiring).')
+          : (km ? `បានជ្រើស ${picked.length} ផ្នែក · ត្រូវការសរុប ${totalNeeded} នាក់ → បេក្ខជនឃើញតែផ្នែកទាំងនេះ។` : `${picked.length} positions · ${totalNeeded} people needed → applicants see only these.`)}
+      </p>
+      {editable && dirty && (
+        <div className="mt-3 flex justify-end">
+          <Button icon={Check} loading={busy} onClick={save}>{km ? 'រក្សាទុក' : 'Save changes'}</Button>
+        </div>
+      )}
+    </Card>
+  );
+}
+
 export default function Applications() {
   const { lang } = useI18n();
   const km = lang === 'km';
@@ -113,6 +203,7 @@ export default function Applications() {
           <a href="/apply" target="_blank" rel="noreferrer"><Button variant="outline" icon={Globe}>{km ? 'មើលទំព័រ' : 'Open page'}</Button></a>
           {info.data?.bot && <a href={`https://t.me/${info.data.bot}`} target="_blank" rel="noreferrer"><Button variant="outline" icon={ExternalLink}>@{info.data.bot}</Button></a>}
         </>} />
+      <RecruitingPanel km={km} onChanged={info.reload} />
       {info.data && !info.data.bot && (
         <p className="mb-4 rounded-2xl bg-amber-50 p-3 text-sm text-amber-900 ring-1 ring-amber-200">
           {km ? 'Telegram bot មិនទាន់ដំណើរការ។ ដាក់ TELEGRAM_BOT_TOKEN និង TELEGRAM_HR_CHAT_ID ក្នុង server/.env រួចចាប់ផ្តើម server ម្តងទៀត។'

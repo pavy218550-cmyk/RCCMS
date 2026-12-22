@@ -3,13 +3,16 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Camera, ImagePlus, Trash2, Save, UserRound, Phone, Mail, ShieldCheck, KeyRound, LogOut, MonitorSmartphone, Languages,
-  Palette, IdCard, ChevronRight, CheckCircle2, SlidersHorizontal, Printer, CreditCard,
+  Palette, IdCard, ChevronRight, CheckCircle2, SlidersHorizontal, Printer, CreditCard, PenLine,
 } from 'lucide-react';
+import SignaturePad from '../components/SignaturePad.jsx';
 import { api, setToken } from '../lib/api.js';
 import { useAuth, useRoleLabel } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { Avatar, Button, Card, ConfirmDialog, Field, Input, Modal, useToast, cx } from '../components/ui.jsx';
 import CropBox from '../components/CropBox.jsx';
+import { KhqrCard } from '../components/Khqr.jsx';
+import { buildKhqr, BAKONG_ID } from '../../shared/khqr.js';
 import PasswordField, { isStrongPassword } from '../components/PasswordField.jsx';
 import LangSwitch from '../components/LangSwitch.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -60,6 +63,53 @@ function Section({ icon: Icon, tone, title, subtitle, children, delay = 0 }) {
   );
 }
 
+/** Draw and save a personal signature, reused on documents (e.g. the registration letter). */
+function SignatureSection({ km }) {
+  const toast = useToast();
+  const sig = useAsync(() => api.get('/auth/signature'), []);
+  const [drawn, setDrawn] = useState(null);
+  const [redraw, setRedraw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const has = !!sig.data?.image;
+
+  const saveSig = async () => {
+    if (!drawn) return;
+    setBusy(true);
+    try { await api.put('/auth/signature', { image: drawn }); setDrawn(null); setRedraw(false); await sig.reload(); toast.success(km ? 'បានរក្សាទុកហត្ថលេខា' : 'Signature saved'); }
+    catch (err) { toast.error(err.details?.[0]?.message || err.message); } finally { setBusy(false); }
+  };
+  const removeSig = async () => {
+    setBusy(true);
+    try { await api.del('/auth/signature'); setRedraw(false); await sig.reload(); toast.success(km ? 'បានលុបហត្ថលេខា' : 'Signature removed'); }
+    catch (err) { toast.error(err.message); } finally { setBusy(false); }
+  };
+
+  return (
+    <Section icon={PenLine} tone="bg-gradient-to-br from-navy-600 to-navy-900 !text-brand" title={km ? 'ហត្ថលេខា' : 'My signature'}
+      subtitle={km ? 'គូរម្តង រួចប្រើឡើងវិញលើឯកសារ (ឧ. លិខិតចុះឈ្មោះ)' : 'Draw once, then reuse it on documents (e.g. the registration letter)'} delay={0.06}>
+      {has && !redraw ? (
+        <div className="space-y-3">
+          <div className="flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <img src={sig.data.image} alt="signature" className="max-h-28" />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button size="sm" variant="outline" icon={PenLine} onClick={() => setRedraw(true)}>{km ? 'គូរឡើងវិញ' : 'Redraw'}</Button>
+            <Button size="sm" variant="danger" icon={Trash2} loading={busy} onClick={removeSig}>{km ? 'លុប' : 'Remove'}</Button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <SignaturePad onChange={setDrawn} label={km ? 'ចុះហត្ថលេខានៅទីនេះ' : 'Sign here'} />
+          <div className="flex flex-wrap justify-end gap-2">
+            {has && <Button size="sm" variant="ghost" onClick={() => { setRedraw(false); setDrawn(null); }}>{km ? 'បោះបង់' : 'Cancel'}</Button>}
+            <Button size="sm" icon={Save} loading={busy} disabled={!drawn} onClick={saveSig}>{km ? 'រក្សាទុកហត្ថលេខា' : 'Save signature'}</Button>
+          </div>
+        </div>
+      )}
+    </Section>
+  );
+}
+
 export default function Profile() {
   const { user, reload, logout } = useAuth();
   const { lang } = useI18n();
@@ -70,7 +120,7 @@ export default function Profile() {
   const fileRef = useRef(null);
   const camRef = useRef(null);
 
-  const [form, setForm] = useState({ full_name: user.name || '', name_km: user.nameKm || '', phone: user.phone || '' });
+  const [form, setForm] = useState({ full_name: user.name || '', name_km: user.nameKm || '', phone: user.phone || '', bakong_id: user.bakong || '' });
   const [saving, setSaving] = useState(false);
   const [photo, setPhoto] = useState(null); // { img, url, crop }
   const [uploading, setUploading] = useState(false);
@@ -88,11 +138,12 @@ export default function Profile() {
   const [pwBusy, setPwBusy] = useState(false);
   const [allAsk, setAllAsk] = useState(false);
 
-  useEffect(() => { setForm({ full_name: user.name || '', name_km: user.nameKm || '', phone: user.phone || '' }); }, [user.name, user.nameKm, user.phone]);
+  useEffect(() => { setForm({ full_name: user.name || '', name_km: user.nameKm || '', phone: user.phone || '', bakong_id: user.bakong || '' }); }, [user.name, user.nameKm, user.phone, user.bakong]);
   useEffect(() => { if (window.location.hash === '#password') setTimeout(() => document.getElementById('password')?.scrollIntoView({ behavior: 'smooth' }), 350); }, []);
   useEffect(() => () => photo && URL.revokeObjectURL(photo.url), [photo]);
 
-  const dirty = form.full_name !== (user.name || '') || form.name_km !== (user.nameKm || '') || form.phone !== (user.phone || '');
+  const bakongBad = !!form.bakong_id && !BAKONG_ID.test(form.bakong_id.trim());
+  const dirty = form.full_name !== (user.name || '') || form.name_km !== (user.nameKm || '') || form.phone !== (user.phone || '') || form.bakong_id.trim() !== (user.bakong || '');
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const pick = async (e) => {
@@ -129,7 +180,7 @@ export default function Profile() {
   const save = async () => {
     setSaving(true);
     try {
-      await api.put('/auth/profile', { full_name: form.full_name, name_km: form.name_km || null, phone: form.phone || null });
+      await api.put('/auth/profile', { full_name: form.full_name, name_km: form.name_km || null, phone: form.phone || null, bakong_id: form.bakong_id.trim() || null });
       await reload();
       toast.success(km ? 'បានរក្សាទុកព័ត៌មាន' : 'Profile saved');
     } catch (err) { toast.error(err.details?.[0]?.message || err.message); } finally { setSaving(false); }
@@ -210,6 +261,12 @@ export default function Profile() {
                   <Button type="button" variant="outline" onClick={() => setEm({ email: '', password: '' })}>{km ? 'ប្តូរ' : 'Change'}</Button>
                 </div>
               </Field>
+              <Field className="sm:col-span-2" label={km ? 'គណនី Bakong (សម្រាប់ QR ទទួលប្រាក់)' : 'Bakong account (for your receive QR)'}
+                hint={km ? 'ឈ្មោះ@ធនាគារ ឧ. sok_dara@aclb — បើកក្នុង app ធនាគារ → ការកំណត់ KHQR' : 'name@bank, e.g. sok_dara@aclb — find it in your bank app under KHQR settings'}
+                error={bakongBad ? (km ? 'ទម្រង់មិនត្រឹមត្រូវ (ត្រូវជា name@bank)' : 'Invalid format (must be name@bank)') : undefined}>
+                <div className="relative"><CreditCard className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+                  <Input value={form.bakong_id} onChange={set('bakong_id')} placeholder="sok_dara@aclb" autoCapitalize="none" spellCheck={false} className="pl-9" /></div>
+              </Field>
             </div>
             {user.employeeId && (
               <p className="mt-3 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-700">
@@ -218,7 +275,7 @@ export default function Profile() {
               </p>
             )}
             <div className="mt-5 flex justify-end">
-              <Button icon={Save} loading={saving} disabled={!dirty || form.full_name.trim().length < 2} onClick={save}>{km ? 'រក្សាទុក' : 'Save changes'}</Button>
+              <Button icon={Save} loading={saving} disabled={!dirty || form.full_name.trim().length < 2 || bakongBad} onClick={save}>{km ? 'រក្សាទុក' : 'Save changes'}</Button>
             </div>
           </Section>
 
@@ -237,10 +294,25 @@ export default function Profile() {
               <Button variant="navy" icon={KeyRound} loading={pwBusy} disabled={!pwOk || !pw.again} onClick={changePw}>{km ? 'ប្តូរពាក្យសម្ងាត់' : 'Change password'}</Button>
             </div>
           </Section>
+
+          <SignatureSection km={km} />
         </div>
 
         <div className="space-y-5 lg:col-span-2">
           {user.employeeId && <MyIdCard km={km} />}
+          <Section icon={CreditCard} tone="bg-gradient-to-br from-rose-500 to-red-700" title={km ? 'QR ទទួលប្រាក់ (Bakong)' : 'My receive QR (Bakong)'}
+            subtitle={km ? 'បង្ហាញ QR នេះ ឲ្យគេស្កេនផ្ទេរប្រាក់មកអ្នក' : 'Show this QR so anyone can scan and pay you'} delay={0.07}>
+            {user.bakong ? (() => {
+              let qr = null; try { qr = buildKhqr({ bakongId: user.bakong, name: user.name || 'Receiver' }); } catch { qr = null; }
+              return qr
+                ? <div className="flex flex-col items-center gap-2"><KhqrCard qr={qr} name={km ? (user.nameKm || user.name) : user.name} amount={null} sub={user.bakong} /><p className="text-xs text-slate-400">{km ? 'អ្នកបង់ប្រាក់វាយចំនួនទឹកប្រាក់ដោយខ្លួនឯង' : 'The payer types the amount'}</p></div>
+                : <p className="text-sm text-slate-500">{km ? 'គណនី Bakong មិនត្រឹមត្រូវ' : 'The Bakong account looks invalid'}</p>;
+            })() : (
+              <div className="rounded-xl bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
+                {km ? 'បញ្ចូលគណនី Bakong របស់អ្នកខាងឆ្វេង រួចរក្សាទុក ដើម្បីបង្ហាញ QR ទទួលប្រាក់។' : 'Add your Bakong account on the left and save to show your receive QR.'}
+              </div>
+            )}
+          </Section>
           <Section icon={Palette} tone="bg-gradient-to-br from-amber-300 to-brand !text-navy-900" title={km ? 'ការបង្ហាញ' : 'Appearance'} delay={0.08}>
             <div className="space-y-4">
               <div className="flex items-center justify-between gap-3">

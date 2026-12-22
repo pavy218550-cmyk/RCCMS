@@ -16,6 +16,7 @@ import { NoticeBoard } from '../components/SiteWidgets.jsx';
 import { SafetyStrip, ReportIncident } from './Safety.jsx';
 import { EmployeeScene } from '../components/WorkCard.jsx';
 import TelegramLink from '../components/TelegramLink.jsx';
+import UserTelegramLink from '../components/UserTelegramLink.jsx';
 import { Arrange } from '../components/Arrange.jsx';
 
 export default function MyPortal() {
@@ -64,7 +65,7 @@ export default function MyPortal() {
   // Each person can move, resize or hide these boxes, on computer and phone separately (components/Arrange.jsx).
   const boxes = [
     { key: 'scene', en: 'Me at work', km: 'ខ្ញុំ និងការងាររបស់ខ្ញុំ', size: 'full', node: <EmployeeScene e={e} title={km ? 'ខ្ញុំ និងការងាររបស់ខ្ញុំ' : 'Me at work'} /> },
-    { key: 'telegram', en: 'Telegram', km: 'Telegram', size: 'full', node: <TelegramLink /> },
+    { key: 'telegram', en: 'Telegram', km: 'Telegram', size: 'full', node: user?.employeeId ? <TelegramLink /> : <UserTelegramLink /> },
     { key: 'letter', en: 'Registration letter', km: 'លិខិតចុះឈ្មោះ', size: 'full', node: (
       <button type="button" onClick={() => navigate('/my/letter')}
         className="flex w-full items-center gap-3 rounded-2xl bg-white px-4 py-3 text-left shadow-sm ring-1 ring-slate-200 transition hover:ring-brand dark:bg-slate-900">

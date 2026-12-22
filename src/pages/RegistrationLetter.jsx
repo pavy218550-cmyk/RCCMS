@@ -50,6 +50,15 @@ export default function RegistrationLetter({ self = false }) {
       setSign(null);
     } catch (e) { toast.error(e); }
   };
+  // The signer may reuse the signature saved in their own profile instead of drawing again.
+  const applySaved = async () => {
+    try {
+      const { image } = await api.get('/auth/signature');
+      if (!image) { toast.error(lang === 'km' ? 'អ្នកមិនទាន់មានហត្ថលេខាក្នុង Profile ទេ' : 'You have no saved signature yet (add one in your profile)'); return; }
+      setSign((x) => ({ ...x, image, saved: true }));
+    } catch (e) { toast.error(e); }
+  };
+  const canUseSaved = sign && ((self && sign.party === 'EMPLOYEE') || (!self && sign.party === 'EMPLOYER'));
 
   const rows = [
     ['អត្តលេខបុគ្គលិក', 'Employee code', f.emp_code],
@@ -158,7 +167,19 @@ export default function RegistrationLetter({ self = false }) {
             {sign.party === 'EMPLOYEE' && !self && (
               <p className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-800">{lang === 'km' ? 'សូមឲ្យបុគ្គលិកចុះហត្ថលេខាដោយខ្លួនឯងនៅលើអេក្រង់នេះ។' : 'Hand the screen to the employee to sign in person.'}</p>
             )}
-            <SignaturePad onChange={(image) => setSign((x) => ({ ...x, image }))} label={lang === 'km' ? 'ចុះហត្ថលេខានៅទីនេះ' : 'Sign here'} />
+            {canUseSaved && (
+              <div className="flex justify-end">
+                <Button size="sm" variant="outline" icon={PenLine} onClick={applySaved}>{lang === 'km' ? 'ប្រើហត្ថលេខាដែលខ្ញុំរក្សាទុក' : 'Use my saved signature'}</Button>
+              </div>
+            )}
+            {sign.saved ? (
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <img src={sign.image} alt="signature" className="max-h-24" />
+                <Button size="sm" variant="ghost" onClick={() => setSign((x) => ({ ...x, image: null, saved: false }))}>{lang === 'km' ? 'គូរដោយដៃវិញ' : 'Draw instead'}</Button>
+              </div>
+            ) : (
+              <SignaturePad onChange={(image) => setSign((x) => ({ ...x, image, saved: false }))} label={lang === 'km' ? 'ចុះហត្ថលេខានៅទីនេះ' : 'Sign here'} />
+            )}
             <Field label={lang === 'km' ? 'ឈ្មោះពេញ' : 'Full name'} required>
               <Input value={sign.signer_name} onChange={(e) => setSign((x) => ({ ...x, signer_name: e.target.value }))} />
             </Field>

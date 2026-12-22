@@ -332,14 +332,36 @@ export function ToastProvider({ children }) {
 export const useToast = () => useContext(ToastCtx);
 
 // ---------------- Data hook ----------------
+// Stale-while-revalidate: results are cached in memory keyed by the fetch and its deps, so returning
+// to a page shows its last data instantly (no blank flash, no wait on the ~300 ms round-trip to the
+// EU database) while a fresh copy loads in the background. A key that has not been seen yet still shows
+// the spinner, so first visits and switching to new data (e.g. another month) behave as before.
+const asyncCache = new Map();
+function asyncKey(fn, deps) {
+  try { return `${fn}|${JSON.stringify(deps)}`; } catch { return null; }
+}
 export function useAsync(fn, deps = []) {
-  const [state, setState] = useState({ data: null, error: null, loading: true });
+  const key = asyncKey(fn, deps);
+  const cached = key != null && asyncCache.has(key) ? asyncCache.get(key) : undefined;
+  const [state, setState] = useState(() =>
+    cached !== undefined ? { data: cached, error: null, loading: false } : { data: null, error: null, loading: true });
+  const store = (data) => {
+    if (key == null) return;
+    if (asyncCache.size > 300) asyncCache.clear(); // keep the cache from growing without bound
+    asyncCache.set(key, data);
+  };
   const run = useCallback(async () => {
-    setState((s) => ({ ...s, loading: true, error: null }));
-    try { const data = await fn(); setState({ data, error: null, loading: false }); return data; }
-    catch (error) { setState({ data: null, error, loading: false }); return null; }
+    // Show this key's cached data at once (silent refresh); otherwise fall back to the spinner.
+    const have = key != null && asyncCache.has(key) ? asyncCache.get(key) : undefined;
+    setState(have !== undefined ? { data: have, error: null, loading: false } : { data: null, error: null, loading: true });
+    try { const data = await fn(); store(data); setState({ data, error: null, loading: false }); return data; }
+    catch (error) { setState((s) => ({ data: s.data, error, loading: false })); return null; }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
   useEffect(() => { run(); }, [run]);
-  return { ...state, reload: run, setData: (d) => setState((s) => ({ ...s, data: typeof d === 'function' ? d(s.data) : d })) };
+  return {
+    ...state,
+    reload: run,
+    setData: (d) => setState((s) => { const data = typeof d === 'function' ? d(s.data) : d; store(data); return { ...s, data }; }),
+  };
 }

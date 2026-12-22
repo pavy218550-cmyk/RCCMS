@@ -16,6 +16,7 @@ export const SENSITIVE = {
   employees: ['national_id', 'bank_account', 'bakong_id', 'address', 'emergency_contact', 'licence_no'],
   job_applications: ['id_number', 'address', 'bakong_id'],
   employee_documents: ['doc_number'],
+  user_face_profiles: ['template'],
 };
 export const SENSITIVE_KEYS = new Set(Object.values(SENSITIVE).flat());
 

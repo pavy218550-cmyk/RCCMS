@@ -136,7 +136,7 @@ const REPORTS = {
   income_expense_summary: { group: 'finance', title: 'Income & Expense Summary', params: ['year'],
     columns: [c('month', 'Month'), c('income', 'Income (USD)', 'money'), c('expense', 'Expenses (USD)', 'money'), c('net', 'Net (USD)', 'money')],
     sql: `SELECT m.month, NVL(i.v,0) income, NVL(e.v,0) expense, NVL(i.v,0) - NVL(e.v,0) net FROM
-            (SELECT TO_CHAR(ADD_MONTHS(TO_DATE(:yr||'-01','YYYY-MM'), LEVEL-1),'YYYY-MM') month FROM dual CONNECT BY LEVEL <= 12) m
+            (SELECT TO_CHAR(ADD_MONTHS(TO_DATE(:yr||'-01','YYYY-MM'), g),'YYYY-MM') month FROM generate_series(0, 11) g) m
             LEFT JOIN (SELECT TO_CHAR(income_date,'YYYY-MM') mo, ROUND(SUM(amount_usd),2) v FROM v_income_usd WHERE status='APPROVED' GROUP BY TO_CHAR(income_date,'YYYY-MM')) i ON i.mo = m.month
             LEFT JOIN (SELECT TO_CHAR(txn_date,'YYYY-MM') mo, ROUND(SUM(amount_usd),2) v FROM v_expenses_usd WHERE status='APPROVED' GROUP BY TO_CHAR(txn_date,'YYYY-MM')) e ON e.mo = m.month
            ORDER BY m.month`, totals: ['income', 'expense', 'net'] },

@@ -5,9 +5,10 @@ import { OAuth2Client } from 'google-auth-library';
 import crypto from 'node:crypto';
 import multer from 'multer';
 import { z } from 'zod';
-import { one, exec, tx, oracledb } from '../db.js';
+import { one, exec, query, tx, oracledb } from '../db.js';
+import { sealField } from '../lib/fieldcrypt.js';
 import { trash } from '../lib/trash.js';
-import { signToken, requireAuth } from '../auth.js';
+import { signToken, requireAuth, clearAuthCache } from '../auth.js';
 import { permissionsFor } from '../lib/permissions.js';
 import { ah, parse, HttpError, audit, assertStrongPassword, sha256, randomToken } from '../lib/util.js';
 import { mailerReady, sendMail } from '../lib/mailer.js';
@@ -15,11 +16,17 @@ import { sniffMime } from './documents.js';
 import { recordSignIn, warnFailedLogin } from '../lib/devices.js';
 import { getPrefs } from '../lib/prefs.js';
 import { features } from '../lib/features.js';
+import { BAKONG_ID } from '../../../shared/khqr.js';
 
 
 const r = Router();
 const loginLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 20, standardHeaders: true, legacyHeaders: false,
-  message: { error: 'Too many login attempts. Try again in 15 minutes.' } });
+  handler: (req, res) => {
+    const seconds = req.rateLimit?.resetTime
+      ? Math.max(1, Math.ceil((req.rateLimit.resetTime.getTime() - Date.now()) / 1000))
+      : 15 * 60;
+    res.status(429).json({ error: 'Too many login attempts. Try again in 15 minutes.', details: { seconds } });
+  } });
 
 const DUMMY_HASH = bcrypt.hashSync("timing-equalizer", 12);
 // Wrong-password limit and lock time come from the feature switches (max_failed_logins, lock_minutes).
@@ -32,12 +39,57 @@ const PHOTO_TTL = 3 * 60 * 1000;
 const photoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 3 * 1024 * 1024, files: 1 } });
 const khTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Phnom_Penh', dateStyle: 'medium', timeStyle: 'medium' }).format(new Date());
 
+// ---------- Face Login helpers ----------
+// The face never leaves the browser as an image — only an embedding (a list of numbers). A short HMAC-signed
+// challenge ties one capture to one verify (so an old embedding cannot be replayed forever). Matching is a
+// cosine similarity against the enrolled samples, done here on the server; the samples are stored encrypted.
+const FACE_TTL = 3 * 60 * 1000;
+const FACE_MATCH_MIN = Number(process.env.FACE_MATCH_MIN) || 0.6;         // 1:1 verify (email known)
+const FACE_IDENTIFY_MIN = Number(process.env.FACE_IDENTIFY_MIN) || 0.62;  // 1:N identify (no email) — a touch stricter
+const embSchema = z.array(z.number().finite()).min(64).max(4096);
+const faceSecret = () => process.env.JWT_SECRET || 'face-login';
+function faceSign(email) {
+  const body = Buffer.from(JSON.stringify({ e: email ? String(email).toLowerCase() : '*', x: Date.now() + FACE_TTL, n: crypto.randomBytes(8).toString('hex') })).toString('base64url');
+  return `${body}.${crypto.createHmac('sha256', faceSecret()).update(body).digest('base64url')}`;
+}
+function faceOpen(ch) {
+  try {
+    const [body, sig] = String(ch).split('.');
+    if (!body || !sig) return null;
+    const expect = crypto.createHmac('sha256', faceSecret()).update(body).digest('base64url');
+    const a = Buffer.from(sig), b = Buffer.from(expect);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    const d = JSON.parse(Buffer.from(body, 'base64url').toString('utf8'));
+    return d.x > Date.now() ? d : null;
+  } catch { return null; }
+}
+const faceCheck = (ch, email) => { const d = faceOpen(ch); return !!d && d.e === String(email).toLowerCase(); };
+const bestCosine = (emb, template) => {
+  let samples = null;
+  try { samples = JSON.parse(template).samples; } catch { return 0; }
+  if (!Array.isArray(samples)) return 0;
+  let best = 0;
+  for (const s of samples) { const c = cosine(emb, s); if (c > best) best = c; }
+  return best;
+};
+function cosine(a, b) {
+  let dot = 0, na = 0, nb = 0;
+  const n = Math.min(a.length, b.length);
+  for (let i = 0; i < n; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
+  return na && nb ? dot / (Math.sqrt(na) * Math.sqrt(nb)) : 0;
+}
+
 async function issue(req, res, u, method, { photoDone = false, loc = null, photo = 'NONE' } = {}) {
   const ff = await features();
   if (ff.maintenance_mode && u.role_code !== 'SUPER_ADMIN') { const e = new HttpError(503, ff.maintenance_message); e.code = 'MAINTENANCE'; throw e; }
   if (ff.login_photo && !photoDone) {
     const p = await one('SELECT login_photo, login_photo_required, login_photo_mode FROM users WHERE id = :id', { id: u.id });
-    if (p?.login_photo === 'Y') {
+    // Sign-in protection only makes sense if there is a Telegram to deliver the alert to — otherwise it would
+    // just add a pointless "verifying" step (and could block). Skip it when no Telegram is linked.
+    const chat = p?.login_photo === 'Y' ? await one(`SELECT COALESCE(
+         (SELECT chat_id FROM telegram_links tl JOIN users usr ON usr.employee_id = tl.employee_id WHERE usr.id = :u),
+         (SELECT chat_id FROM user_telegram_links WHERE user_id = :u)) chat_id`, { u: u.id }) : null;
+    if (p?.login_photo === 'Y' && chat?.chat_id) {
       const now = Date.now();
       for (const [k, v] of photoTickets) if (v.exp < now) photoTickets.delete(k);
       const ticket = crypto.randomBytes(24).toString('hex');
@@ -50,6 +102,7 @@ async function issue(req, res, u, method, { photoDone = false, loc = null, photo
   const sid = crypto.randomBytes(16).toString('hex');
   const prev = await one('SELECT session_id FROM users WHERE id = :id', { id: u.id });
   await exec(`UPDATE users SET failed_logins = 0, locked_until = NULL, last_login_at = SYSTIMESTAMP, session_id = :s WHERE id = :id`, { s: sid, id: u.id });
+  clearAuthCache(); // a new session must end any cached "one device per account" grace for older tokens at once
   req.user = { id: u.id, email: u.email };
   await audit(req, `LOGIN_${method}`, 'users', u.id, null, ff.single_session && prev?.session_id ? { ended_other_session: true } : null);
   // One row per sign-in (My settings → Security shows them to the owner). Never blocks the sign-in.
@@ -65,20 +118,23 @@ r.get('/config', ah(async (req, res) => {
   const ff = await features();
   res.json({ googleClientId: ff.google_login ? process.env.GOOGLE_CLIENT_ID || null : null, visionOcr: !!process.env.GOOGLE_VISION_API_KEY,
     maintenance: ff.maintenance_mode ? ff.maintenance_message : null, singleSession: ff.single_session, maxFails: ff.max_failed_logins, lockMinutes: ff.lock_minutes,
-    customerSignup: !!ff.customer_signup });
+    customerSignup: !!ff.customer_signup, faceLogin: !!ff.face_login });
 }));
 
 r.post('/login', loginLimiter, ah(async (req, res) => {
   const { email, password } = parse(z.object({ email: z.string().email().max(160), password: z.string().min(1).max(200) }), req.body);
   const u = await one(`SELECT id, email, password_hash, status, failed_logins, token_version, role_code,
+                       locked_until,
                        CASE WHEN locked_until > SYSTIMESTAMP THEN 'Y' ELSE 'N' END AS locked
                        FROM users WHERE LOWER(email) = LOWER(:e)`, { e: email });
   const ff = await features();
   const MAX_FAILS = ff.max_failed_logins, LOCK_MIN = ff.lock_minutes;
+  // Seconds left until a lock clears — the sign-in screen shows this as a live countdown.
+  const lockLeft = (until) => Math.max(1, Math.ceil(((until ? new Date(until).getTime() : 0) - Date.now()) / 1000));
   const generic = new HttpError(401, 'Incorrect email or password');
   if (!u || !u.password_hash) { await bcrypt.compare(password, DUMMY_HASH); throw generic; }
   if (u.status !== 'ACTIVE') throw new HttpError(403, 'This account is disabled');
-  if (u.locked === 'Y') throw new HttpError(423, `Account locked after ${MAX_FAILS} failed attempts. Try again in ${LOCK_MIN} minutes.`);
+  if (u.locked === 'Y') throw new HttpError(423, `Account locked after ${MAX_FAILS} failed attempts. Try again in ${LOCK_MIN} minutes.`, { seconds: lockLeft(u.locked_until) });
   const ok = await bcrypt.compare(password, u.password_hash);
   if (!ok) {
     await exec(`UPDATE users SET failed_logins = failed_logins + 1,
@@ -87,7 +143,7 @@ r.post('/login', loginLimiter, ah(async (req, res) => {
     req.user = { id: u.id, email: u.email };
     await audit(req, 'LOGIN_FAILED', 'users', u.id);
     if (ff.login_alerts) await warnFailedLogin(u.id, Number(u.failed_logins) + 1, MAX_FAILS, LOCK_MIN, req).catch(() => {});
-    if (Number(u.failed_logins) + 1 >= MAX_FAILS) throw new HttpError(423, `Account locked after ${MAX_FAILS} failed attempts. Try again in ${LOCK_MIN} minutes.`);
+    if (Number(u.failed_logins) + 1 >= MAX_FAILS) throw new HttpError(423, `Account locked after ${MAX_FAILS} failed attempts. Try again in ${LOCK_MIN} minutes.`, { seconds: LOCK_MIN * 60 });
     throw generic;
   }
   await issue(req, res, u, 'PASSWORD');
@@ -128,8 +184,37 @@ r.post('/google', loginLimiter, ah(async (req, res) => {
   if (u.status !== 'ACTIVE') throw new HttpError(403, 'This account is disabled');
   if (u.google_sub && u.google_sub !== payload.sub) throw new HttpError(403, 'This account is linked to a different Google account');
   if (!u.google_sub) await exec(`UPDATE users SET google_sub = :s WHERE id = :id`, { s: payload.sub, id: u.id });
+  // Pre-fill the profile photo from Google the first time (only when there is no avatar yet). Fire-and-forget
+  // so it never slows the sign-in; the photo appears on the next load. The user can change or remove it later.
+  importGoogleAvatar(u.id, payload.picture).catch(() => {});
   await issue(req, res, u, 'GOOGLE');
 }));
+
+// Download the user's Google profile picture into user_avatars, as if they had uploaded it. Best-effort:
+// skipped if they already have an avatar, and any failure is swallowed so sign-in is never affected.
+async function importGoogleAvatar(userId, pictureUrl) {
+  try {
+    if (!pictureUrl) return;
+    if (await one('SELECT 1 ok FROM user_avatars WHERE user_id = :u', { u: userId })) return;
+    const url = String(pictureUrl).replace(/=s\d+-c$/, '=s256-c'); // ask Google for a larger square crop
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    let buf;
+    try {
+      const resp = await fetch(url, { signal: ctrl.signal, redirect: 'follow' });
+      if (!resp.ok) return;
+      buf = Buffer.from(await resp.arrayBuffer());
+    } finally { clearTimeout(timer); }
+    if (!buf?.length || buf.length > AVATAR_MAX) return;
+    const mime = sniffMime(buf);
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(mime)) return;
+    const token = crypto.randomBytes(24).toString('base64url');
+    await exec(`MERGE INTO user_avatars a USING (SELECT :u owner_id FROM dual) x ON (a.user_id = x.owner_id)
+                 WHEN MATCHED THEN UPDATE SET a.token = :t, a.mime_type = :m, a.content = :c, a.updated_at = SYSTIMESTAMP
+                 WHEN NOT MATCHED THEN INSERT (user_id, token, mime_type, content) VALUES (x.owner_id, :t, :m, :c)`,
+    { u: userId, t: token, m: mime, c: { val: buf, type: oracledb.BLOB } });
+  } catch { /* the Google photo is optional — never block or fail sign-in */ }
+}
 
 // Self-service customer sign-up: anyone may create a read-only CUSTOMER account and is signed straight in.
 // New accounts never have "photo at sign-in" on (users.login_photo defaults to 'N').
@@ -208,6 +293,7 @@ r.post('/reset', loginLimiter, ah(async (req, res) => {
   assertStrongPassword(next, { email: u.email, name: u.full_name });
   await exec(`UPDATE users SET password_hash = :h, token_version = token_version + 1, failed_logins = 0, locked_until = NULL, must_change_password = 'N' WHERE id = :id`,
     { h: await bcrypt.hash(next, 12), id: u.id });
+  clearAuthCache();
   await exec(`UPDATE password_reset_codes SET used = 'Y' WHERE id = :id`, { id: rec.id });
   req.user = { id: u.id, email: u.email };
   await audit(req, 'PASSWORD_RESET', 'users', u.id);
@@ -231,7 +317,7 @@ r.post('/login/photo', loginLimiter, photoUpload.single('photo'), ah(async (req,
   const { sendLoginPhoto } = await import('../telegram/bot.js');
   // Which sign-in of the day this is (today, Phnom Penh time).
   const nth = Number((await one(`SELECT COUNT(*) n FROM sign_in_events WHERE user_id = :u
-                                  AND created_at >= FROM_TZ(CAST(TRUNC(SYSTIMESTAMP AT TIME ZONE '+07:00') AS TIMESTAMP), '+07:00')`, { u: u.id }))?.n || 0) + 1;
+                                  AND created_at >= date_trunc('day', now() AT TIME ZONE 'Asia/Phnom_Penh') AT TIME ZONE 'Asia/Phnom_Penh'`, { u: u.id }))?.n || 0) + 1;
   const where = loc ? `📍 https://maps.google.com/?q=${loc.lat.toFixed(6)},${loc.lng.toFixed(6)}${loc.acc != null ? ` (±${loc.acc} m)` : ''}` : '📍 មិនបានអនុញ្ញាតទីតាំង · location not shared';
   const info = [`👤 ${u.email}`, `🕐 ${khTime()} · ចូលលើកទី ${nth} ថ្ងៃនេះ (sign-in #${nth} today)`, where, `💻 ${deviceLabel(req.headers['user-agent'] || '')}`, `🌐 IP ${req.ip}`, `🔑 ${t.method === 'GOOGLE' ? 'Google' : (req.body.lang === 'en' ? 'Password' : 'ពាក្យសម្ងាត់ត្រឹមត្រូវ')}`].join('\n');
   req.user = { id: u.id, email: u.email };
@@ -332,6 +418,124 @@ r.delete('/user-telegram', requireAuth, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---------- Face Login (public: sign in with your face) ----------
+// Step 1: a short-lived signed challenge. The e-mail is optional (face identify needs none).
+r.post('/face/challenge', loginLimiter, ah(async (req, res) => {
+  const { email } = parse(z.object({ email: z.string().email().max(160).optional() }), req.body);
+  if (!(await features()).face_login) throw new HttpError(403, 'Face Login is turned off');
+  res.json({ challenge: faceSign(email), ttl: FACE_TTL / 1000 });
+}));
+// Step 2 (no e-mail): identify the face among everyone who enrolled, then sign that person in. Sign-in
+// protection, if the owner turned it on, still runs on top (issue() handles it).
+r.post('/face/identify', loginLimiter, ah(async (req, res) => {
+  const { challenge, embedding } = parse(z.object({ challenge: z.string().max(500), embedding: embSchema }), req.body);
+  if (!(await features()).face_login) throw new HttpError(403, 'Face Login is turned off');
+  const fail = new HttpError(401, 'Face not recognized. Use your password, or try again in better light.');
+  if (!faceOpen(challenge)) throw new HttpError(400, 'This face check expired. Please try again.');
+  const rows = await query(`SELECT u.id, u.email, u.status, u.token_version, u.role_code, f.template
+                              FROM user_face_profiles f JOIN users u ON u.id = f.user_id
+                             WHERE f.enabled = 'Y' AND u.status = 'ACTIVE'`);
+  let best = { score: 0, u: null };
+  for (const row of rows) {
+    const s = bestCosine(embedding, row.template);
+    if (s > best.score) best = { score: s, u: { id: row.id, email: row.email, status: row.status, token_version: row.token_version, role_code: row.role_code } };
+  }
+  if (!best.u || best.score < FACE_IDENTIFY_MIN) throw fail;
+  const u = best.u;
+  await exec(`UPDATE user_face_profiles SET last_used_at = SYSTIMESTAMP WHERE user_id = :u`, { u: u.id }).catch(() => {});
+  await issue(req, res, u, 'FACE');
+}));
+// Step 2 (e-mail known): verify a single account's face.
+r.post('/face/verify', loginLimiter, ah(async (req, res) => {
+  const { email, challenge, embedding } = parse(z.object({
+    email: z.string().email().max(160), challenge: z.string().max(500), embedding: embSchema }), req.body);
+  if (!(await features()).face_login) throw new HttpError(403, 'Face Login is turned off');
+  const fail = new HttpError(401, 'Face not recognized. Use your password, or try again in better light.');
+  if (!faceCheck(challenge, email)) throw new HttpError(400, 'This face check expired. Please try again.');
+  const u = await one(`SELECT id, email, status, token_version, role_code FROM users WHERE LOWER(email) = LOWER(:e)`, { e: email });
+  if (!u) throw fail;
+  if (u.status !== 'ACTIVE') throw new HttpError(403, 'This account is disabled');
+  const prof = await one(`SELECT template, enabled FROM user_face_profiles WHERE user_id = :u`, { u: u.id });
+  if (!prof || prof.enabled !== 'Y' || !prof.template) throw fail;
+  const best = bestCosine(embedding, prof.template);
+  if (best < FACE_MATCH_MIN) {
+    req.user = { id: u.id, email: u.email };
+    await audit(req, 'LOGIN_FACE_FAILED', 'users', u.id, null, { score: Number(best.toFixed(3)) }).catch(() => {});
+    throw fail;
+  }
+  await exec(`UPDATE user_face_profiles SET last_used_at = SYSTIMESTAMP WHERE user_id = :u`, { u: u.id }).catch(() => {});
+  await issue(req, res, u, 'FACE');
+}));
+
+// ---------- Face Login: the owner's own enrollment (every role may turn it on) ----------
+r.get('/face', requireAuth, ah(async (req, res) => {
+  const [p, ff] = await Promise.all([
+    one(`SELECT samples, enabled, updated_at, last_used_at FROM user_face_profiles WHERE user_id = :u`, { u: req.user.id }),
+    features(),
+  ]);
+  res.json({ available: !!ff.face_login, enrolled: !!p, enabled: p?.enabled === 'Y', samples: Number(p?.samples || 0),
+    updated_at: p?.updated_at || null, last_used_at: p?.last_used_at || null });
+}));
+// ---------- Face Login passcode: a short NUMERIC PIN (like a phone), separate from the account password ----------
+const PIN_RE = /^\d{4,6}$/;
+r.get('/pin', requireAuth, ah(async (req, res) => {
+  const u = await one('SELECT pin_hash FROM users WHERE id = :id', { id: req.user.id });
+  res.json({ hasPin: !!u?.pin_hash });
+}));
+// Create or change the passcode. First time: just set it (you are signed in). To change: give the current
+// passcode, or the account password as a fallback if you forgot the passcode.
+r.post('/pin', requireAuth, ah(async (req, res) => {
+  const { pin, current, password } = parse(z.object({ pin: z.string().min(1).max(12), current: z.string().max(12).optional(), password: z.string().max(200).optional() }), req.body);
+  if (!PIN_RE.test(pin)) throw new HttpError(400, 'The passcode must be 4 to 6 digits');
+  const u = await one('SELECT pin_hash, password_hash FROM users WHERE id = :id', { id: req.user.id });
+  if (u?.pin_hash) {
+    const okCur = current && await bcrypt.compare(current, u.pin_hash);
+    const okPw = password && u.password_hash && await bcrypt.compare(password, u.password_hash);
+    if (!okCur && !okPw) throw new HttpError(401, 'Your current passcode is incorrect');
+  }
+  await exec('UPDATE users SET pin_hash = :h WHERE id = :id', { h: await bcrypt.hash(pin, 12), id: req.user.id });
+  await audit(req, u?.pin_hash ? 'CHANGE_PIN' : 'SET_PIN', 'users', req.user.id);
+  res.json({ ok: true, hasPin: true });
+}));
+r.post('/pin/verify', requireAuth, ah(async (req, res) => {
+  const { pin } = parse(z.object({ pin: z.string().min(1).max(12) }), req.body);
+  const u = await one('SELECT pin_hash FROM users WHERE id = :id', { id: req.user.id });
+  if (!u?.pin_hash) { const e = new HttpError(400, 'Create a passcode first'); e.code = 'NO_PIN'; throw e; }
+  if (!(await bcrypt.compare(pin, u.pin_hash))) throw new HttpError(401, 'Passcode is incorrect');
+  res.json({ ok: true });
+}));
+r.post('/face/register', requireAuth, ah(async (req, res) => {
+  if (!(await features()).face_login) throw new HttpError(403, 'The Super Admin has turned Face Login off');
+  const { embeddings, pin } = parse(z.object({ embeddings: z.array(embSchema).min(1).max(5), pin: z.string().min(1).max(12) }), req.body);
+  // Face Login is gated by the numeric passcode (like a phone passcode behind Face ID).
+  const acc = await one('SELECT pin_hash FROM users WHERE id = :id', { id: req.user.id });
+  if (!acc?.pin_hash) { const e = new HttpError(400, 'Create a passcode first'); e.code = 'NO_PIN'; throw e; }
+  if (!(await bcrypt.compare(pin, acc.pin_hash))) throw new HttpError(401, 'Passcode is incorrect');
+  const dim = embeddings[0].length;
+  if (embeddings.some((e) => e.length !== dim)) throw new HttpError(400, 'The face samples do not match — please capture again');
+  const template = sealField(JSON.stringify({ v: 1, dim, samples: embeddings }));
+  await tx(async (db) => {
+    await db.exec(`DELETE FROM user_face_profiles WHERE user_id = :u`, { u: req.user.id });
+    await db.exec(`INSERT INTO user_face_profiles (user_id, template, samples, enabled) VALUES (:u, :t, :n, 'Y')`,
+      { u: req.user.id, t: template, n: embeddings.length });
+  });
+  await audit(req, 'FACE_REGISTER', 'users', req.user.id, null, { samples: embeddings.length });
+  res.json({ ok: true, enrolled: true, enabled: true, samples: embeddings.length });
+}));
+r.put('/face', requireAuth, ah(async (req, res) => {
+  const { enabled } = parse(z.object({ enabled: z.boolean() }), req.body);
+  const p = await one(`SELECT user_id FROM user_face_profiles WHERE user_id = :u`, { u: req.user.id });
+  if (!p) throw new HttpError(400, 'Set up Face Login first');
+  await exec(`UPDATE user_face_profiles SET enabled = :e, updated_at = SYSTIMESTAMP WHERE user_id = :u`, { e: enabled ? 'Y' : 'N', u: req.user.id });
+  await audit(req, 'FACE_TOGGLE', 'users', req.user.id, null, { enabled });
+  res.json({ ok: true, enabled });
+}));
+r.delete('/face', requireAuth, ah(async (req, res) => {
+  await exec(`DELETE FROM user_face_profiles WHERE user_id = :u`, { u: req.user.id });
+  await audit(req, 'FACE_DELETE', 'users', req.user.id);
+  res.json({ ok: true, enrolled: false });
+}));
+
 // Link / unlink a Google account to the signed-in account (each person does it for themselves).
 r.get('/google-link', requireAuth, ah(async (req, res) => {
   const ff = await features();
@@ -370,6 +574,7 @@ r.get('/me', requireAuth, ah(async (req, res) => {
 
 r.post('/logout-all', requireAuth, ah(async (req, res) => {
   await exec(`UPDATE users SET token_version = token_version + 1 WHERE id = :id`, { id: req.user.id });
+  clearAuthCache();
   await audit(req, 'LOGOUT_ALL', 'users', req.user.id);
   res.json({ ok: true });
 }));
@@ -384,6 +589,7 @@ r.post('/change-email', requireAuth, ah(async (req, res) => {
   if (email === u.email.toLowerCase()) throw new HttpError(400, 'That is already your e-mail');
   if (await one('SELECT 1 ok FROM users WHERE LOWER(email) = :e AND id <> :id', { e: email, id: req.user.id })) throw new HttpError(409, 'Another account already uses this e-mail');
   await exec('UPDATE users SET email = :e, google_sub = NULL, token_version = token_version + 1 WHERE id = :id', { e: email, id: req.user.id });
+  clearAuthCache();
   await audit(req, 'CHANGE_EMAIL', 'users', req.user.id, { email: u.email, google_linked: !!u.google_sub }, { email });
   const fresh = await one('SELECT id, token_version, session_id FROM users WHERE id = :id', { id: req.user.id });
   res.json({ ok: true, email, token: signToken(fresh, req, (await features()).session_hours) });
@@ -400,6 +606,7 @@ r.post('/change-password', requireAuth, ah(async (req, res) => {
   if (u.password_hash && await bcrypt.compare(next, u.password_hash)) throw new HttpError(400, 'The new password must be different from the current one');
   await exec(`UPDATE users SET password_hash = :h, token_version = token_version + 1, must_change_password = 'N' WHERE id = :id`,
     { h: await bcrypt.hash(next, 12), id: req.user.id });
+  clearAuthCache();
   await audit(req, 'CHANGE_PASSWORD', 'users', req.user.id);
   const fresh = await one(`SELECT id, token_version, session_id FROM users WHERE id = :id`, { id: req.user.id });
   res.json({ token: signToken(fresh, req, (await features()).session_hours) });
@@ -418,10 +625,15 @@ r.put('/profile', requireAuth, ah(async (req, res) => {
       .regex(/^[\x20-\x7E\u00C0-\u024F]+$/, 'Write the name in Latin letters here; the Khmer name has its own field'),
     name_km: z.string().trim().max(120).optional().nullable(),
     phone: z.string().trim().max(30).regex(/^[0-9+()\s-]*$/, 'Digits, spaces, + ( ) - only').optional().nullable(),
+    // A personal Bakong account ID (name@bank) powers the user's own receive QR. Empty clears it.
+    bakong_id: z.string().trim().max(300).refine((v) => !v || BAKONG_ID.test(v), 'Enter a Bakong ID like sok_dara@aclb').optional().nullable(),
   }), req.body);
-  const old = await one('SELECT full_name, name_km, phone FROM users WHERE id = :id', { id: req.user.id });
-  await exec('UPDATE users SET full_name = :n, name_km = :k, phone = :p WHERE id = :id',
-    { n: d.full_name, k: d.name_km || null, p: d.phone || null, id: req.user.id });
+  const old = await one('SELECT full_name, name_km, phone, bakong_id FROM users WHERE id = :id', { id: req.user.id });
+  // bakong_id omitted → leave it unchanged; sent empty → clear it; sent → store it lower-cased.
+  const bakong = d.bakong_id === undefined ? (old.bakong_id || null) : (d.bakong_id ? d.bakong_id.toLowerCase() : null);
+  await exec('UPDATE users SET full_name = :n, name_km = :k, phone = :p, bakong_id = :b WHERE id = :id',
+    { n: d.full_name, k: d.name_km || null, p: d.phone || null, b: bakong, id: req.user.id });
+  clearAuthCache(); // the cached session row holds the name/bakong shown across the app — refresh it now
   await audit(req, 'PROFILE_UPDATE', 'users', req.user.id, old, d);
   res.json({ ok: true });
 }));
@@ -445,6 +657,28 @@ r.delete('/avatar', requireAuth, ah(async (req, res) => {
     await trash(db, req, { table: 'user_avatars', where: 'user_id = :u', binds: { u: req.user.id } }, { label: `Profile photo: ${req.user.email}`, recordId: req.user.id });
     await audit(req, 'AVATAR_REMOVE', 'users', req.user.id, null, null, db);
   });
+  res.json({ ok: true });
+}));
+
+// ---------- My signature (a transparent PNG the user draws once and reuses on documents) ----------
+const SIGN_MAX = 400 * 1024; // the data URL of a drawn PNG is small; cap it generously
+r.get('/signature', requireAuth, ah(async (req, res) => {
+  const row = await one('SELECT image FROM user_signatures WHERE user_id = :u', { u: req.user.id });
+  res.json({ image: row?.image || null });
+}));
+r.put('/signature', requireAuth, ah(async (req, res) => {
+  const { image } = parse(z.object({ image: z.string().max(SIGN_MAX) }), req.body);
+  if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(image)) throw new HttpError(400, 'The signature must be a PNG image');
+  await exec(`MERGE INTO user_signatures s USING (SELECT :u owner_id FROM dual) x ON (s.user_id = x.owner_id)
+               WHEN MATCHED THEN UPDATE SET s.image = :img, s.updated_at = SYSTIMESTAMP
+               WHEN NOT MATCHED THEN INSERT (user_id, image) VALUES (x.owner_id, :img)`,
+  { u: req.user.id, img: image });
+  await audit(req, 'SIGNATURE_UPDATE', 'users', req.user.id, null, { bytes: image.length });
+  res.json({ ok: true });
+}));
+r.delete('/signature', requireAuth, ah(async (req, res) => {
+  await exec('DELETE FROM user_signatures WHERE user_id = :u', { u: req.user.id });
+  await audit(req, 'SIGNATURE_REMOVE', 'users', req.user.id);
   res.json({ ok: true });
 }));
 

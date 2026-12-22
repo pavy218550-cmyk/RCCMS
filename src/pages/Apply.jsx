@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Camera, CheckCircle2, IdCard, Send, UserRound, Wrench, ScanLine, Car, ImagePlus, ShieldCheck, Clock3, KeyRound, Copy, Search, BellRing } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, CheckCircle2, IdCard, Send, UserRound, Wrench, ScanLine, Car, ImagePlus, ShieldCheck, Clock3, KeyRound, Copy, Search, BellRing, FileText, Upload } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useI18n } from '../lib/i18n.jsx';
 import { skillByCode } from '../../shared/skills.js';
@@ -51,6 +51,7 @@ export default function Apply() {
   const [f, setF] = useState({ skills: [], gender: 'MALE', id_doc_type: 'NATIONAL_ID', experience_years: 0 });
   const [card, setCard] = useState(null);   // Blob
   const [photo, setPhoto] = useState(null); // Blob
+  const [cv, setCv] = useState(null);       // { blob, name } — optional CV (PDF or image)
   const [scanOpen, setScanOpen] = useState(false);
   const [camOpen, setCamOpen] = useState(null); // 'photo' | 'card'
   const [busy, setBusy] = useState(false);
@@ -77,8 +78,16 @@ export default function Apply() {
   useEffect(() => { if (restored && !done) saveDraft('form', { f, step, at: Date.now() }); }, [f, step, restored, done]);
   useEffect(() => { if (restored) (card ? shrink(card, 1800).then(toDataUrl) : Promise.resolve(null)).then((u) => saveDraft('card', u)); }, [card, restored]);
   useEffect(() => { if (restored) (photo ? shrink(photo).then(toDataUrl) : Promise.resolve(null)).then((u) => saveDraft('photo', u)); }, [photo, restored]);
-  const startOver = () => { clearDraft(); setF({ skills: [], gender: 'MALE', id_doc_type: 'NATIONAL_ID', experience_years: 0 }); setCard(null); setPhoto(null); setStep(0); setResumed(false); };
+  const startOver = () => { clearDraft(); setF({ skills: [], gender: 'MALE', id_doc_type: 'NATIONAL_ID', experience_years: 0 }); setCard(null); setPhoto(null); setCv(null); setStep(0); setResumed(false); };
   const set = (k) => (e) => setF((s) => ({ ...s, [k]: e?.target ? e.target.value : e }));
+  const pickCv = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (file.type !== 'application/pdf' && !file.type.startsWith('image/')) { toast.error(km ? 'CV ត្រូវជា PDF ឬរូបភាព' : 'The CV must be a PDF or an image'); return; }
+    if (file.size > 6 * 1024 * 1024) { toast.error(km ? 'ឯកសារធំពេក (អតិបរមា ៦MB)' : 'File too large (max 6MB)'); return; }
+    setCv({ blob: file, name: file.name });
+  };
 
   const steps = useMemo(() => [
     { icon: Wrench, km: 'ជំនាញ', en: 'Skills', ok: f.skills.length > 0 },
@@ -95,6 +104,7 @@ export default function Apply() {
       form.append('data', JSON.stringify({ ...f, experience_years: Number(f.experience_years) }));
       form.append('photo', await shrink(photo), 'photo.jpg');
       form.append('card', await shrink(card, 1800), 'card.jpg');
+      if (cv?.blob) form.append('cv', cv.blob, cv.name || 'cv');
       setDone(await api.post('/apply', form));
       clearDraft();
     } catch (e) {
@@ -103,6 +113,8 @@ export default function Apply() {
   };
 
   const company = km ? info?.company_km : info?.company_en;
+  const hiring = info?.hiring || []; // [{ code, count }] positions HR is recruiting for (empty = general hiring)
+  const hiringCodes = hiring.map((h) => h.code);
   const trackUrl = done ? `${window.location.origin}/apply/track/${done.track}` : '';
   return (
     <div className="app-bg min-h-screen pb-10">
@@ -160,7 +172,21 @@ export default function Apply() {
                 <div className="relative p-6 text-white">
                   <div className="text-xs font-bold uppercase tracking-widest text-amber-300">{km ? 'យើងកំពុងជ្រើសរើស' : 'We are hiring'}</div>
                   <h1 className="mt-1 text-2xl font-extrabold leading-tight">{km ? 'ចូលរួមសាងសង់ផ្លូវជាមួយយើង' : 'Build roads with us'}</h1>
-                  <p className="mt-1 max-w-md text-sm text-white/80">{km ? 'អ្នកបើកបរ ប្រតិបត្តិករគ្រឿងចក្រ ជាងជួសជុល និងកម្មករ — ដាក់ពាក្យក្នុង ៣ នាទី។' : 'Drivers, machine operators, mechanics and labourers — apply in 3 minutes.'}</p>
+                  {hiring.length > 0 ? (
+                    <>
+                      <p className="mt-1 text-sm text-white/80">{km ? 'បច្ចុប្បន្នយើងកំពុងត្រូវការផ្នែក៖' : 'Positions open right now:'}</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        {hiring.map(({ code, count }) => (
+                          <span key={code} className="inline-flex items-center gap-1 rounded-full bg-amber-400/90 px-2.5 py-1 text-xs font-bold text-navy-900">
+                            <span>{skillByCode[code]?.emoji}</span>{km ? skillByCode[code]?.km : skillByCode[code]?.en}
+                            <span className="rounded-full bg-navy-900/15 px-1.5">{count} {km ? 'នាក់' : 'needed'}</span>
+                          </span>
+                        ))}
+                      </div>
+                    </>
+                  ) : (
+                    <p className="mt-1 max-w-md text-sm text-white/80">{km ? 'អ្នកបើកបរ ប្រតិបត្តិករគ្រឿងចក្រ ជាងជួសជុល និងកម្មករ — ដាក់ពាក្យក្នុង ៣ នាទី។' : 'Drivers, machine operators, mechanics and labourers — apply in 3 minutes.'}</p>
+                  )}
                   <div className="mt-4 flex flex-wrap gap-2 text-xs font-semibold">
                     {[[Clock3, 'ប្រហែល ៣ នាទី', 'About 3 minutes'], [ShieldCheck, 'ទិន្នន័យអ៊ិនគ្រីប', 'Encrypted data'], [BellRing, 'តាមដានតាម Telegram', 'Track on Telegram']].map(([I, k, e]) => (
                       <span key={e} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 backdrop-blur"><I className="size-3.5" />{km ? k : e}</span>
@@ -197,8 +223,10 @@ export default function Apply() {
                 {step === 0 && (
                   <>
                     <h2 className="text-lg font-extrabold text-navy-800">{km ? 'តើអ្នកចេះធ្វើអ្វីខ្លះ?' : 'What can you do?'}</h2>
-                    <p className="mb-4 text-sm text-slate-500">{km ? 'ជ្រើសបានច្រើន — ឧ. បើកឡាន និងអេស្កាវ៉ាទ័រ។ វាជួយ HR ជ្រើសការងារត្រូវនឹងអ្នក ហើយអាចឱ្យអ្នកជួយជំនួសពេលអ្នកផ្សេងឈប់។' : 'Pick all that apply — e.g. driving and excavator. It helps HR place you, and lets you cover for others.'}</p>
-                    <SkillPicker value={f.skills} onChange={set('skills')} />
+                    <p className="mb-4 text-sm text-slate-500">{hiring.length > 0
+                      ? (km ? 'ជ្រើសផ្នែកដែលអ្នកចង់ដាក់ពាក្យ (បង្ហាញតែផ្នែកដែលកំពុងត្រូវការ)។' : 'Pick the position(s) you are applying for — only the positions we are hiring for are shown.')
+                      : (km ? 'ជ្រើសបានច្រើន — ឧ. បើកឡាន និងអេស្កាវ៉ាទ័រ។ វាជួយ HR ជ្រើសការងារត្រូវនឹងអ្នក ហើយអាចឱ្យអ្នកជួយជំនួសពេលអ្នកផ្សេងឈប់។' : 'Pick all that apply — e.g. driving and excavator. It helps HR place you, and lets you cover for others.')}</p>
+                    <SkillPicker value={f.skills} onChange={set('skills')} only={hiringCodes} />
                   </>
                 )}
                 {step === 1 && (
@@ -237,6 +265,20 @@ export default function Apply() {
                     {f.id_doc_type === 'DRIVING_LICENSE' && <Field label={km ? 'ប្រភេទប័ណ្ណបើកបរ' : 'Licence category'}><Input value={f.licence_class || ''} onChange={set('licence_class')} placeholder="B, C, C1…" maxLength={20} /></Field>}
                     <Field label={km ? 'អាសយដ្ឋាន' : 'Address'} className="sm:col-span-2"><Input value={f.address || ''} onChange={set('address')} maxLength={400} /></Field>
                     <Field label={km ? 'ចង់ប្រាប់ HR បន្ថែម' : 'Anything else for HR'} className="sm:col-span-2"><Textarea value={f.note || ''} onChange={set('note')} maxLength={1000} /></Field>
+                    <Field label={km ? 'CV (ស្រេចចិត្ត)' : 'CV (optional)'} className="sm:col-span-2">
+                      {cv ? (
+                        <div className="flex items-center gap-3 rounded-xl bg-green-50 px-3 py-2.5 ring-1 ring-green-200">
+                          <FileText className="size-5 shrink-0 text-green-600" />
+                          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-green-800">{cv.name}</span>
+                          <button type="button" onClick={() => setCv(null)} className="shrink-0 text-xs font-bold text-red-600 hover:underline">{km ? 'លុប' : 'Remove'}</button>
+                        </div>
+                      ) : (
+                        <label className="flex cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 bg-white/60 px-3 py-3 text-sm font-semibold text-slate-500 transition hover:border-brand hover:text-navy-800">
+                          <Upload className="size-4" />{km ? 'ភ្ជាប់ CV (PDF ឬរូបភាព · អតិបរមា ៦MB)' : 'Attach a CV (PDF or image · max 6MB)'}
+                          <input type="file" accept="application/pdf,image/*" hidden onChange={pickCv} />
+                        </label>
+                      )}
+                    </Field>
                   </div>
                 )}
                 {step === 3 && (

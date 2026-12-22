@@ -1,3 +1,4 @@
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import Slideshow from '../components/Slideshow.jsx';
@@ -12,7 +13,7 @@ import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n, useEnum } from '../lib/i18n.jsx';
 import { display, money, monthLabel, date, ago, num } from '../lib/format.js';
-import { Card, StatCard, ErrorBox, Badge, Progress, useAsync, cx } from '../components/ui.jsx';
+import { Card, StatCard, ErrorBox, Badge, Progress, cx } from '../components/ui.jsx';
 import { NoticeBoard, PeopleEvents } from '../components/SiteWidgets.jsx';
 import { SafetyStrip } from './Safety.jsx';
 import { EquipmentPhoto } from '../components/brand.jsx';
@@ -47,11 +48,20 @@ export default function Dashboard() {
   const { t, tr, lang } = useI18n();
   const label = useEnum();
   const navigate = useNavigate();
-  const { data: d, loading, error, reload } = useAsync(() => api.get('/dashboard'), []);
+  // Show the last dashboard instantly from cache, then refresh in the background (no skeleton on revisit).
+  const [d, setD] = useState(() => { try { return JSON.parse(sessionStorage.getItem('rccms.dash') || 'null'); } catch { return null; } });
+  const [loading, setLoading] = useState(!d);
+  const [error, setError] = useState(null);
+  const reload = useCallback(async () => {
+    setError(null);
+    try { const r = await api.get('/dashboard'); setD(r); try { sessionStorage.setItem('rccms.dash', JSON.stringify(r)); } catch { /* quota */ } }
+    catch (e) { setError(e); } finally { setLoading(false); }
+  }, []);
+  useEffect(() => { reload(); }, [reload]);
   const $ = (usd, opts) => display(usd, currency, rate, opts);
 
-  if (loading) return <div className="grid gap-4 lg:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}</div>;
-  if (error) return <ErrorBox error={error} onRetry={reload} />;
+  if (loading && !d) return <div className="grid gap-4 lg:grid-cols-4">{Array.from({ length: 8 }).map((_, i) => <div key={i} className="skeleton h-28 rounded-2xl" />)}</div>;
+  if (error && !d) return <ErrorBox error={error} onRetry={reload} />;
 
   const k = d.kpi;
   const att = d.attendanceToday?.present + d.attendanceToday?.absent + d.attendanceToday?.leave > 0 ? { ...d.attendanceToday, work_date: d.today } : (d.attendanceLatest || {});

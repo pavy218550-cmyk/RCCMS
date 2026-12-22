@@ -60,10 +60,10 @@ export function crud(cfg) {
     const limit = all ? 5000 : Math.min(Math.max(parseInt(req.query.limit) || 15, 1), 200);
     const page = Math.max(parseInt(req.query.page) || 1, 1);
     const base = `SELECT * FROM (${cfg.select}) q ${sql}`;
-    const total = (await one(`SELECT COUNT(*) AS n FROM (${base})`, binds)).n;
+    const total = (await one(`SELECT COUNT(*) AS n FROM (${base}) c`, binds)).n;
     const sort = req.query.sort && IDENT.test(req.query.sort)
       ? `${req.query.sort} ${req.query.dir === 'asc' ? 'ASC' : 'DESC'} NULLS LAST` : cfg.orderBy;
-    const rows = await query(`${base} ORDER BY ${sort} OFFSET :off ROWS FETCH NEXT :lim ROWS ONLY`,
+    const rows = await query(`${base} ORDER BY ${sort} LIMIT :lim OFFSET :off`,
       { ...binds, off: (page - 1) * limit, lim: limit });
     res.json({ rows: cfg.transform ? rows.map((x) => cfg.transform(x, req)) : rows, total: Number(total), page, limit });
   }));

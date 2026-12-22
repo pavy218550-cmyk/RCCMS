@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { query, one, tx, exec, oracledb } from '../db.js';
 import { trash } from '../lib/trash.js';
 import { sniffMime } from './documents.js';
-import { allow } from '../auth.js';
+import { allow, clearAuthCache } from '../auth.js';
 import { MODULES, ALL_KEYS, SYSTEM_ROLES, defaultKeys, loadPermissions, can } from '../lib/permissions.js';
 import { features } from '../lib/features.js';
 import { ah, parse, bad, notFound, conflict, forbidden, audit, clearSettingsCache, getSettings, todayKH, assertStrongPassword } from '../lib/util.js';
@@ -190,6 +190,7 @@ users.put('/:id', allow('users', 'edit'), ah(async (req, res) => {
     await db.exec(`UPDATE users SET ${sets.join(', ')} WHERE id = :id`, binds);
     await audit(req, 'USER_UPDATE', 'users', req.params.id, old, { ...d, password: d.password ? '[changed]' : undefined }, db);
   });
+  clearAuthCache(); // role/status/password just changed — drop any cached session for the target at once
   res.json({ ok: true });
 }));
 
@@ -197,6 +198,7 @@ users.post('/:id/unlink-google', allow('users', 'edit'), ah(async (req, res) => 
   const target = await one('SELECT role_code FROM users WHERE id = :id', { id: req.params.id });
   if (target?.role_code === 'SUPER_ADMIN' && !isSA(req)) throw forbidden('Only a Super Admin can change a Super Admin account');
   await exec('UPDATE users SET google_sub = NULL, token_version = token_version + 1 WHERE id = :id', { id: req.params.id });
+  clearAuthCache();
   await audit(req, 'USER_UNLINK_GOOGLE', 'users', req.params.id);
   res.json({ ok: true });
 }));

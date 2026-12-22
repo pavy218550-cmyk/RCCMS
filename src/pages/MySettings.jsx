@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   ShieldCheck, Bell, Palette, Menu as MenuIcon, LayoutGrid, Monitor, Smartphone, RotateCcw, MapPin, MonitorSmartphone, KeyRound,
-  Trash2, LogOut, History, Camera, Check, Type, Columns3, Send,
+  Trash2, LogOut, History, Camera, Check, Type, Columns3, Send, ScanFace,
 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -19,6 +19,9 @@ import { Button, Card, ConfirmDialog, PageHeader, Select, cx, useAsync, useToast
 import { LAYOUTS, useSavedLayouts, resetLayout } from '../components/Arrange.jsx';
 import { useVisibleNav } from '../components/Layout.jsx';
 import SecurityPhoto from '../components/SecurityPhoto.jsx';
+import FaceEnroll from '../components/FaceEnroll.jsx';
+import TelegramLink from '../components/TelegramLink.jsx';
+import UserTelegramLink from '../components/UserTelegramLink.jsx';
 import GoogleLink from '../components/GoogleLink.jsx';
 import LangSwitch from '../components/LangSwitch.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -115,7 +118,7 @@ function GroupCard({ group, prefs, set, km, children, extraTop }) {
 // ---------------------------------------------------------------- security
 function SecurityTab({ prefs, set, km, lang }) {
   const toast = useToast();
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const navigate = useNavigate();
   const dev = useAsync(() => api.get('/my-settings/devices'), []);
   const act = useAsync(() => api.get('/my-settings/activity'), []);
@@ -129,11 +132,15 @@ function SecurityTab({ prefs, set, km, lang }) {
   return (
     <div className="grid gap-5 lg:grid-cols-2">
       <div className="space-y-5">
+        {user.employeeId ? <TelegramLink /> : <UserTelegramLink />}
         <Card title={km ? 'ការការពារពេលចូល' : 'Sign-in protection'} icon={ShieldCheck}>
           <SecurityPhoto />
           <p className="mt-3 flex gap-2 rounded-xl bg-blue-50 p-3 text-xs text-blue-800"><MapPin className="size-4 shrink-0" />
             {km ? 'រូបមុខ ម៉ោង ចូលលើកទីប៉ុន្មានថ្ងៃនេះ និងទីតាំងលើផែនទី (បើអ្នកចូលអនុញ្ញាត) ត្រូវផ្ញើទៅ Telegram របស់អ្នក ជាមួយប៊ូតុង «បាទ! ពិតមែន / មិនមែនជាខ្ញុំ»។'
               : 'The face, the time, which sign-in of the day it is and a map pin (when the person allows location) go to your Telegram, with "Yes, it\'s me / Not me" buttons.'}</p>
+        </Card>
+        <Card title={km ? 'ចូលដោយមុខ' : 'Face Login'} icon={ScanFace}>
+          <FaceEnroll />
         </Card>
         <GoogleLink />
         <GroupCard group="security" prefs={prefs} set={set} km={km}>
@@ -201,14 +208,15 @@ function SecurityTab({ prefs, set, km, lang }) {
 function NotifyTab({ prefs, set, km }) {
   const navigate = useNavigate();
   const { user } = useAuth();
-  const tg = useAsync(() => (user.employeeId ? api.get('/me/telegram') : Promise.resolve(null)), []);
+  const tg = useAsync(() => api.get(user.employeeId ? '/me/telegram' : '/auth/user-telegram'), []);
   const linked = !!tg.data?.linked;
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <GroupCard group="notify" prefs={prefs} set={set} km={km} extraTop={(
         <Row icon={Send} title="Telegram" desc={linked ? (km ? 'បានភ្ជាប់ — ការជូនដំណឹងមកដល់ Telegram របស់អ្នក' : 'Linked — notifications reach your Telegram') : (km ? 'មិនទាន់ភ្ជាប់ — ភ្ជាប់នៅ «ទំព័ររបស់ខ្ញុំ»' : 'Not linked — link it on "My page"')}>
           {linked ? <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-700">✓ {km ? 'បានភ្ជាប់' : 'Linked'}</span>
-            : user.employeeId ? <Button size="sm" onClick={() => navigate('/my')}>{km ? 'ភ្ជាប់' : 'Link'}</Button> : <span className="text-xs text-slate-400">—</span>}
+            : user.employeeId ? <Button size="sm" onClick={() => navigate('/my')}>{km ? 'ភ្ជាប់' : 'Link'}</Button>
+            : <span className="text-xs font-semibold text-amber-600">{km ? 'ភ្ជាប់នៅផ្ទាំង «សុវត្ថិភាព»' : 'Link in the Security tab'}</span>}
         </Row>
       )} />
     </div>

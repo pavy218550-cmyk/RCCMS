@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
+import { Loader2 } from 'lucide-react';
 import Slideshow from '../components/Slideshow.jsx';
 import { GoogleOAuthProvider, GoogleLogin } from '@react-oauth/google';
-import { Eye, EyeOff, Lock, Mail, ShieldCheck, Cloud, Zap, ShieldAlert, LockKeyhole, MonitorX, Wrench } from 'lucide-react';
+import { Eye, EyeOff, Lock, Mail, ShieldCheck, Cloud, Zap, ShieldAlert, LockKeyhole, MonitorX, Wrench, ScanFace } from 'lucide-react';
 import { AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -12,6 +13,7 @@ import { Button, ErrorBox } from '../components/ui.jsx';
 import LangSwitch from '../components/LangSwitch.jsx';
 import InstallButton from '../components/InstallButton.jsx';
 import LoginCamera from '../components/LoginCamera.jsx';
+import FaceLogin from '../components/FaceLogin.jsx';
 import PasswordField, { isStrongPassword } from '../components/PasswordField.jsx';
 import { User } from 'lucide-react';
 
@@ -27,6 +29,17 @@ export default function Login() {
   const [signup, setSignup] = useState(false); // customer self-registration modal
   const [forgot, setForgot] = useState(false); // forgot-password modal
   const [photoStep, setPhotoStep] = useState(null); // account with "photo at sign-in": { ticket, required }
+  const [faceOpen, setFaceOpen] = useState(false); // "sign in with your face" modal
+  const [entering, setEntering] = useState(false); // full-screen "signing you in…" while the account loads
+
+  // One place that finishes any sign-in: show the full-screen overlay, then load the account. If the account
+  // needs a sign-in photo first, hand off to that step instead (no overlay yet).
+  const finishLogin = async (r, keep = remember) => {
+    if (r.photo_step) { setPhotoStep(r); return; }
+    setEntering(true); setError(null);
+    try { await login(r.token, keep); }
+    catch (err) { setEntering(false); setError(err); }
+  };
 
   useEffect(() => { api.get('/auth/config').then(setCfg).catch(() => setCfg({})); }, []);
   // Why the last session ended (set by the API client when the server refused the token).
@@ -38,24 +51,28 @@ export default function Login() {
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true); setError(null);
-    try { const r = await api.post('/auth/login', form); if (r.photo_step) setPhotoStep(r); else await login(r.token, remember); }
+    try { await finishLogin(await api.post('/auth/login', form)); }
     catch (err) { setError(err); } finally { setBusy(false); }
   };
+  const [googleBusy, setGoogleBusy] = useState(false);
   const google = async (cred) => {
-    setError(null);
-    try { const r = await api.post('/auth/google', { credential: cred.credential }); if (r.photo_step) setPhotoStep(r); else await login(r.token, remember); }
-    catch (err) { setError(err); }
+    setError(null); setGoogleBusy(true);
+    try { await finishLogin(await api.post('/auth/google', { credential: cred.credential }), true); }
+    catch (err) { setError(err); } finally { setGoogleBusy(false); }
   };
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.15fr_1fr]">
+      <EnteringOverlay show={entering} km={lang === 'km'} />
       {photoStep && <LoginCamera step={photoStep} km={lang === 'km'} onCancel={() => setPhotoStep(null)}
-        onDone={async (r) => { setPhotoStep(null); await login(r.token, remember); }} />}
+        onDone={async (r) => { setPhotoStep(null); setEntering(true); try { await login(r.token, remember); } catch (err) { setEntering(false); setError(err); } }} />}
+      {faceOpen && <FaceLogin km={lang === 'km'} onClose={() => setFaceOpen(false)}
+        onDone={async (r) => { setFaceOpen(false); await finishLogin(r, true); }} />}
       {signup && <SignupModal km={lang === 'km'} onClose={() => setSignup(false)}
-        onDone={async (r) => { setSignup(false); await login(r.token, true); }} />}
+        onDone={async (r) => { setSignup(false); await finishLogin(r, true); }} />}
       {forgot && <ForgotModal km={lang === 'km'} initialEmail={form.email} onClose={() => setForgot(false)}
         onReset={(email) => { setForgot(false); setForm((f) => ({ ...f, email })); }} />}
-      <SecurityPopup km={lang === 'km'} kind={kind} message={popup?.message || kMsg} cfg={cfg}
+      <SecurityPopup km={lang === 'km'} kind={kind} message={popup?.message || kMsg} cfg={cfg} seconds={popup?.details?.seconds}
         onClose={() => { setError(null); setKicked(null); }} />
       {/* Hero */}
       <div className="nav-dark relative hidden overflow-hidden bg-navy-900 lg:block">
@@ -128,12 +145,23 @@ export default function Login() {
                 <button type="button" onClick={() => setForgot(true)} className="text-sm font-semibold text-blue-600 hover:underline">{lang === 'km' ? 'ភ្លេចពាក្យសម្ងាត់?' : 'Forgot password?'}</button>
               </div>
               <Button type="submit" size="lg" loading={busy} className="w-full">{t('signIn')}</Button>
+              {cfg?.faceLogin && (
+                <button type="button" onClick={() => setFaceOpen(true)}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-navy-800/15 bg-white/60 py-2.5 text-sm font-bold text-navy-800 transition hover:border-brand hover:bg-amber-50">
+                  <ScanFace className="size-4 text-amber-600" />{lang === 'km' ? 'ចូលដោយមុខ' : 'Sign in with your face'}
+                </button>
+              )}
             </form>
             <div className="my-6 flex items-center gap-3 text-xs text-slate-400"><div className="h-px flex-1 bg-slate-200" />{t('orContinue')}<div className="h-px flex-1 bg-slate-200" /></div>
             {cfg?.googleClientId ? (
               <GoogleOAuthProvider clientId={cfg.googleClientId}>
-                <div className="flex justify-center">
+                <div className="relative flex justify-center">
                   <GoogleLogin onSuccess={google} onError={() => setError(new Error('Google sign-in was cancelled'))} width="340" text="signin_with" shape="pill" locale={lang} />
+                  {googleBusy && (
+                    <div className="absolute inset-0 flex items-center justify-center gap-2 rounded-full bg-white/85 text-sm font-bold text-navy-800 backdrop-blur-sm">
+                      <Loader2 className="size-4 animate-spin text-amber-600" />{lang === 'km' ? 'កំពុងពិនិត្យ Google…' : 'Checking Google…'}
+                    </div>
+                  )}
                 </div>
               </GoogleOAuthProvider>
             ) : (
@@ -157,6 +185,33 @@ export default function Login() {
         </motion.div>
       </div>
     </div>
+  );
+}
+
+/** Full-screen "signing you in…" cover, so the sign-in never looks frozen while the account loads. */
+function EnteringOverlay({ show, km }) {
+  return (
+    <AnimatePresence>
+      {show && (
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[120] grid place-items-center bg-navy-900 text-white" role="status" aria-live="polite">
+          <div className="flex flex-col items-center gap-5 px-6 text-center">
+            <motion.div animate={{ y: [0, -10, 0] }} transition={{ duration: 1.6, repeat: Infinity, ease: 'easeInOut' }}>
+              <BrandMark className="h-20 w-auto drop-shadow-2xl" />
+            </motion.div>
+            <div className="flex items-center gap-2 text-lg font-extrabold">
+              <Loader2 className="size-5 animate-spin text-brand" />
+              {km ? 'កំពុងចូល…' : 'Signing you in…'}
+            </div>
+            <p className="max-w-xs text-sm text-slate-300">{km ? 'សូមរង់ចាំបន្តិច កំពុងរៀបចំផ្ទាំងការងាររបស់អ្នក។' : 'One moment — getting your workspace ready.'}</p>
+            <div className="h-1 w-40 overflow-hidden rounded-full bg-white/15">
+              <motion.div className="h-full w-1/2 rounded-full bg-gradient-to-r from-amber-400 to-brand"
+                animate={{ x: ['-60%', '220%'] }} transition={{ duration: 1.1, repeat: Infinity, ease: 'easeInOut' }} />
+            </div>
+          </div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -289,8 +344,33 @@ function ForgotModal({ km, initialEmail, onClose, onReset }) {
   );
 }
 
+/** A live mm:ss countdown that ticks to zero, then shows "you can try again now". */
+function LockCountdown({ seconds, km }) {
+  const [left, setLeft] = useState(Math.max(0, Math.floor(seconds || 0)));
+  useEffect(() => {
+    setLeft(Math.max(0, Math.floor(seconds || 0)));
+    const id = setInterval(() => setLeft((n) => (n > 0 ? n - 1 : 0)), 1000);
+    return () => clearInterval(id);
+  }, [seconds]);
+  const mm = String(Math.floor(left / 60)).padStart(2, '0');
+  const ss = String(left % 60).padStart(2, '0');
+  const done = left <= 0;
+  return (
+    <div className="mt-1 rounded-2xl bg-slate-50 px-4 py-3 text-center">
+      {done ? (
+        <p className="text-sm font-bold text-emerald-600">{km ? 'អ្នកអាចព្យាយាមម្តងទៀតបានឥឡូវ' : 'You can try again now'}</p>
+      ) : (
+        <>
+          <p className="mb-1 text-xs font-semibold text-slate-500">{km ? 'អាចព្យាយាមម្តងទៀតក្នុងរយៈពេល' : 'You can try again in'}</p>
+          <div className="font-mono text-4xl font-black tabular-nums tracking-tight text-slate-800">{mm}:{ss}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 /** The pop-up message for a refused sign-in or a session the server ended. */
-function SecurityPopup({ kind, message, km, onClose, cfg }) {
+function SecurityPopup({ kind, message, km, onClose, cfg, seconds }) {
   const fails = cfg?.maxFails || 5;
   const mins = cfg?.lockMinutes || 15;
   const T = {
@@ -322,8 +402,9 @@ function SecurityPopup({ kind, message, km, onClose, cfg }) {
             <div className={`${t[1]} flex items-center gap-3 px-5 py-4 text-white`}><Icon className="size-9 shrink-0" /><div className="text-lg font-extrabold">{t[2]}</div></div>
             <div className="space-y-2 p-5 text-sm text-slate-700">
               <p className="font-semibold">{t[3]}</p>
+              {(kind === 423 || kind === 429) && seconds > 0 && <LockCountdown seconds={seconds} km={km} />}
               {t[4] && <p className="text-slate-500">{t[4]}</p>}
-              {message && ![401, 503, 'other'].includes(kind) && <p className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">{message}</p>}
+              {message && ![401, 503, 423, 429, 'other'].includes(kind) && <p className="rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">{message}</p>}
               <Button className="mt-2 w-full" onClick={onClose} autoFocus>{km ? 'យល់ព្រម' : 'OK'}</Button>
             </div>
           </motion.div>

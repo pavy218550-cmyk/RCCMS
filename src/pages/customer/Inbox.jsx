@@ -3,9 +3,9 @@ import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
 import { MessagesSquare, Send, ChevronLeft, Plus, Building2, CircleCheck, Phone, Headset, Paperclip, ImagePlus, MapPin, Mic, Trash2 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../lib/api.js';
-import { useAsync, Loading, Empty, Modal, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
+import { useAsync, Loading, Empty, Modal, ConfirmDialog, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
 import { useAuth } from '../../lib/auth.jsx';
-import ChatAttachment from '../../components/ChatAttachment.jsx';
+import MessageBubble, { ComposerBanner } from '../../components/MessageBubble.jsx';
 import BookingPanel from '../../components/BookingPanel.jsx';
 
 const time = (s) => (s ? s.replace('T', ' ').slice(11, 16) : '');
@@ -101,6 +101,9 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
   const [state, setState] = useState({ loading: true, thread: null, messages: [], booking: null });
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reply, setReply] = useState(null);     // message being replied to
+  const [editing, setEditing] = useState(null); // message being edited
+  const [delTarget, setDelTarget] = useState(null);
   const endRef = useRef(null);
   const fileRef = useRef(null);
   const imgRef = useRef(null);
@@ -119,13 +122,25 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
     const body = text.trim();
     if (!body) return;
     setBusy(true);
-    try { await api.post(`/portal/threads/${id}/messages`, { body }); setText(''); await load(); onChanged?.(); }
-    catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+    try {
+      if (editing) await api.patch(`/portal/threads/${id}/messages/${editing.id}`, { body });
+      else await api.post(`/portal/threads/${id}/messages`, { body, reply_to: reply?.id });
+      setText(''); setReply(null); setEditing(null); await load(); onChanged?.();
+    } catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
   };
   const postForm = async (fd) => {
+    if (reply?.id) fd.append('reply_to', reply.id);
     setBusy(true);
-    try { await api.post(`/portal/threads/${id}/messages`, fd); await load(); onChanged?.(); }
+    try { await api.post(`/portal/threads/${id}/messages`, fd); setReply(null); await load(); onChanged?.(); }
     catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+  };
+  const startEdit = (m) => { setEditing(m); setReply(null); setText(m.body || ''); };
+  const startReply = (m) => { setEditing(null); setReply(m); };
+  const cancelCompose = () => { if (editing) setText(''); setEditing(null); setReply(null); };
+  const doDelete = async () => {
+    if (!delTarget) return;
+    try { await api.del(`/portal/threads/${id}/messages/${delTarget.id}`); setDelTarget(null); await load(); onChanged?.(); }
+    catch (e) { toast.error(e.message || 'Error'); }
   };
   const onPick = (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
@@ -181,6 +196,7 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
   if (state.loading) return <div className="p-5"><Loading rows={5} /></div>;
   if (!state.thread) return <Empty title={T('Conversation not found', 'រកមិនឃើញការសន្ទនា')} />;
   const closed = state.thread.status === 'CLOSED';
+  const byId = Object.fromEntries(state.messages.map((x) => [x.id, x]));
   let lastDay = null;
 
   return (
@@ -205,24 +221,16 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
           const mine = m.from_side === 'CUSTOMER';
           const d = day(m.created_at);
           const showDay = d !== lastDay; lastDay = d;
-          const media = m.kind && m.kind !== 'TEXT';
           return (
             <div key={m.id}>
               {showDay && <div className="my-3 flex justify-center"><span className="rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-slate-400 shadow-sm">{d}</span></div>}
-              <div className={cx('flex items-end gap-2', mine ? 'justify-end' : 'justify-start')}>
-                {!mine && <span className="mb-5 grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm"><Building2 className="size-3.5" /></span>}
-                <div className="max-w-[78%]">
-                  {!mine && <div className="mb-0.5 flex items-center gap-1 text-[11px] font-bold text-blue-700">{T('Company', 'ក្រុមហ៊ុន')}</div>}
-                  <div className={cx('overflow-hidden rounded-2xl text-sm shadow-sm',
-                    media ? 'p-1' : 'px-3.5 py-2',
-                    mine ? 'rounded-br-md bg-blue-600 text-white' : 'rounded-bl-md bg-white text-slate-700 ring-1 ring-slate-200')}>
-                    {media && <ChatAttachment m={m} mine={mine} T={T} />}
-                    {m.body && <div className={cx('whitespace-pre-wrap', media && 'px-2.5 pb-1.5 pt-2')}>{m.body}</div>}
-                  </div>
-                  <div className={cx('mt-0.5 text-[10px] text-slate-400', mine ? 'text-right' : 'text-left')}>{time(m.created_at)}</div>
-                </div>
-                {mine && <Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="mb-5 !ring-0" />}
-              </div>
+              <MessageBubble m={m} mine={mine} T={T} accent="blue" byId={byId}
+                leftLabel={<div className="mb-0.5 flex items-center gap-1 text-[11px] font-bold text-blue-700">{T('Company', 'ក្រុមហ៊ុន')}</div>}
+                leftAvatar={<span className="mb-5 grid size-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm"><Building2 className="size-3.5" /></span>}
+                rightAvatar={<Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="mb-5 !ring-0" />}
+                onReply={!closed ? startReply : undefined}
+                onEdit={!closed && m.own && m.kind === 'TEXT' ? startEdit : undefined}
+                onDelete={!closed && m.own ? setDelTarget : undefined} />
             </div>
           );
         })}
@@ -232,7 +240,9 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
       {closed ? (
         <div className="flex items-center justify-center gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-400"><CircleCheck className="size-4" />{T('This negotiation is closed.', 'ការចរចានេះត្រូវបានបិទ។')}</div>
       ) : (
-        rec ? (
+        <>
+        <ComposerBanner mode={editing ? 'edit' : reply ? 'reply' : null} target={editing || reply} T={T} onCancel={cancelCompose} />
+        {rec ? (
           <div className="flex items-center gap-3 border-t border-slate-100 bg-white p-3">
             <button type="button" onClick={() => stopRec(false)} title={T('Cancel', 'បោះបង់')}
               className="grid size-10 shrink-0 place-items-center rounded-full text-rose-500 transition hover:bg-rose-50"><Trash2 className="size-5" /></button>
@@ -262,8 +272,11 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
             <Send className="size-5" />
           </button>
         </div>
-        )
+        )}
+        </>
       )}
+      <ConfirmDialog open={!!delTarget} onClose={() => setDelTarget(null)} title={T('Delete message?', 'លុបសារ?')}
+        message={T('This message will be removed for everyone.', 'សារនេះនឹងត្រូវលុបចេញសម្រាប់គ្រប់គ្នា។')} confirmLabel={T('Delete', 'លុប')} onConfirm={doDelete} />
     </div>
   );
 }

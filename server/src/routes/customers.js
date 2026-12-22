@@ -112,14 +112,20 @@ export const customers = crud({
 /** Counts for the customer page: how many customers of each type, in every list. */
 export const customerSummary = Router();
 customerSummary.get('/', allow('customers'), ah(async (req, res) => {
-  const lists = await listsFor({ query }, ENTITY);
-  const counts = await query(`SELECT rt.item_id, COUNT(*) n, SUM(CASE WHEN c.status = 'ACTIVE' THEN 1 ELSE 0 END) active
-                                FROM record_types rt JOIN customers c ON c.id = rt.record_id
-                               WHERE rt.entity = 'customers' GROUP BY rt.item_id`);
-  const tot = await one(`SELECT (SELECT COUNT(*) FROM customers) n, (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') active,
-                                (SELECT COUNT(*) FROM projects WHERE customer_id IS NOT NULL) linked_projects,
-                                (SELECT COUNT(*) FROM projects WHERE customer_id IS NULL) unlinked_projects
-                           FROM dual`);
+  // All four reads run at once (one network round instead of four in a row — much faster on a remote DB).
+  const [listRows, itemRows, counts, tot] = await Promise.all([
+    query(`SELECT list_key, name_en, name_km, required, is_system FROM type_lists WHERE applies_to = :e ORDER BY sort_order, name_en`, { e: ENTITY }),
+    query(`SELECT i.id, i.list_key, i.code, i.name_en, i.name_km, i.color, i.active FROM type_items i
+             JOIN type_lists l ON l.list_key = i.list_key WHERE l.applies_to = :e ORDER BY i.sort_order, i.name_en`, { e: ENTITY }),
+    query(`SELECT rt.item_id, COUNT(*) n, SUM(CASE WHEN c.status = 'ACTIVE' THEN 1 ELSE 0 END) active
+             FROM record_types rt JOIN customers c ON c.id = rt.record_id
+            WHERE rt.entity = 'customers' GROUP BY rt.item_id`),
+    one(`SELECT (SELECT COUNT(*) FROM customers) n, (SELECT COUNT(*) FROM customers WHERE status = 'ACTIVE') active,
+                (SELECT COUNT(*) FROM projects WHERE customer_id IS NOT NULL) linked_projects,
+                (SELECT COUNT(*) FROM projects WHERE customer_id IS NULL) unlinked_projects
+           FROM dual`),
+  ]);
+  const lists = listRows.map((l) => ({ ...l, items: itemRows.filter((i) => i.list_key === l.list_key) }));
   const by = Object.fromEntries(counts.map((c) => [c.item_id, c]));
   res.json({
     total: Number(tot.n), active: Number(tot.active || 0),

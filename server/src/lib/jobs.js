@@ -36,11 +36,15 @@ const IMAGE = ['image/jpeg', 'image/png', 'image/webp'];
 export async function createApplication(input, files, { source = 'WEB', telegramChatId = null, telegramUser = null, ip = null } = {}) {
   const d = parse(applicationSchema, input);
   const cardKind = d.id_doc_type === 'DRIVING_LICENSE' ? 'LICENCE' : 'ID_CARD';
-  const list = [['PHOTO', files.PHOTO], [cardKind, files[cardKind] || files.ID_CARD || files.LICENCE]];
-  for (const [kind, buf] of list) {
+  const required = [['PHOTO', files.PHOTO], [cardKind, files[cardKind] || files.ID_CARD || files.LICENCE]];
+  for (const [kind, buf] of required) {
     if (!buf) throw bad(kind === 'PHOTO' ? 'Take a photo of yourself' : 'Take a photo of your ID card or driving licence');
     if (!IMAGE.includes(sniffMime(buf))) throw bad('Photos must be JPG, PNG or WebP');
   }
+  // An optional CV: a PDF or an image. Stored encrypted like the other files.
+  const cv = files.CV;
+  if (cv && !IMAGE.includes(sniffMime(cv)) && sniffMime(cv) !== 'application/pdf') throw bad('The CV must be a PDF or an image (JPG, PNG, WebP)');
+  const list = cv ? [...required, ['CV', cv]] : required;
   const track = randomToken(24); // private tracking code: only its hash is stored
   return tx(async (db) => {
     const n = (await db.one('SELECT seq_job_app.NEXTVAL n FROM dual')).n;

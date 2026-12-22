@@ -109,8 +109,10 @@ async function members(crewId, day) {
 const PAYOUT_COLS = `x.id, x.pay_no, x.crew_id, c.code AS crew_code, c.name AS crew_name, x.foreman_id, f.name_en AS foreman_name, f.name_km AS foreman_name_km,
        x.purpose, TO_CHAR(x.period_from,'YYYY-MM-DD') AS period_from, TO_CHAR(x.period_to,'YYYY-MM-DD') AS period_to, x.currency, x.total_amount, x.status,
        x.created_by, cu.full_name AS created_by_name, x.created_at, x.decided_by, du.full_name AS decided_by_name, x.decided_at, x.decision_note, x.paid_at,
+       TO_CHAR(x.pay_date,'YYYY-MM-DD') AS pay_date,
        (SELECT COUNT(*) FROM crew_payout_lines l WHERE l.payout_id = x.id) AS lines,
-       (SELECT COUNT(*) FROM crew_payout_lines l WHERE l.payout_id = x.id AND l.handed_at IS NOT NULL) AS handed`;
+       (SELECT COUNT(*) FROM crew_payout_lines l WHERE l.payout_id = x.id AND l.handed_at IS NOT NULL) AS handed,
+       NVL((SELECT SUM(l.amount) FROM crew_payout_lines l WHERE l.payout_id = x.id AND l.handed_at IS NULL), 0) AS remaining_amount`;
 const PAYOUT_FROM = `FROM crew_payouts x JOIN crews c ON c.id = x.crew_id JOIN employees f ON f.id = x.foreman_id
        LEFT JOIN users cu ON cu.id = x.created_by LEFT JOIN users du ON du.id = x.decided_by`;
 
@@ -513,7 +515,7 @@ async function loadPayout(db, pid) {
 r.post('/payouts/:pid/:decision', ah(async (req, res, next) => {
   if (!['approve', 'reject'].includes(req.params.decision)) return next();
   if (!can(req.user.role, 'crews', 'approve')) throw forbidden();
-  const { note } = parse(z.object({ note: optText(300) }), req.body || {});
+  const { note, pay_date } = parse(z.object({ note: optText(300), pay_date: optDate }), req.body || {});
   const approve = req.params.decision === 'approve';
   if (!approve && !note) throw bad('Give a reason for rejecting');
   const s = await getSettings();
@@ -524,10 +526,25 @@ r.post('/payouts/:pid/:decision', ah(async (req, res, next) => {
     if (x.created_by === req.user.id && s.allow_self_approval !== 'true') throw forbidden('You cannot approve or reject a payout you asked for yourself');
     if (req.user.employeeId && req.user.employeeId === x.foreman_id) throw forbidden('The crew foreman cannot approve their own crew\'s payout');
     const status = approve ? 'APPROVED' : 'REJECTED';
-    await db.exec(`UPDATE crew_payouts SET status = :s, decided_by = :u, decided_at = SYSTIMESTAMP, decision_note = :n WHERE id = :id`, { s: status, u: req.user.id, n: note, id: x.id });
-    await audit(req, `CREW_PAYOUT_${status}`, 'crew_payouts', x.id, { status: x.status }, { status, note }, db);
+    await db.exec(`UPDATE crew_payouts SET status = :s, decided_by = :u, decided_at = SYSTIMESTAMP, decision_note = :n, pay_date = :pd WHERE id = :id`,
+      { s: status, u: req.user.id, n: note, pd: approve ? (pay_date || null) : null, id: x.id });
+    await audit(req, `CREW_PAYOUT_${status}`, 'crew_payouts', x.id, { status: x.status }, { status, note, pay_date: approve ? pay_date : null }, db);
     await notify(db, { userId: x.created_by, severity: approve ? 'INFO' : 'WARN', link: '/crew',
       title: `Crew payout ${x.pay_no} ${approve ? 'approved — hand out the cash' : 'rejected'}`, message: note || `${x.total_amount} ${x.currency}` });
+    // On approval, tell the crew (everyone on the payout) and the foreman when they can come to collect.
+    if (approve) {
+      const when = pay_date ? ` on ${pay_date}` : ' soon';
+      const whenKm = pay_date ? `នៅថ្ងៃ ${pay_date}` : 'ឆាប់ៗ';
+      const people = await db.query(
+        `SELECT DISTINCT u.id uid FROM crew_payout_lines l JOIN users u ON u.employee_id = l.employee_id WHERE l.payout_id = :p
+         UNION SELECT u.id uid FROM users u WHERE u.employee_id = :f`, { p: x.id, f: x.foreman_id });
+      for (const row of people) {
+        if (!row.uid) continue;
+        await notify(db, { userId: row.uid, severity: 'INFO', link: '/crew',
+          title: `💵 Cash ready — come to collect${when}`,
+          message: `${x.crew_name}: ${x.total_amount} ${x.currency}. សាច់ប្រាក់រួចរាល់ សូមមកទទួល ${whenKm}។` });
+      }
+    }
   });
   res.json({ ok: true });
 }));

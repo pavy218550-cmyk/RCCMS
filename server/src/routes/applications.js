@@ -8,18 +8,39 @@ import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
 import { query, one, tx, oracledb } from '../db.js';
 import { allow } from '../auth.js';
-import { ah, parse, bad, conflict, notFound, audit, getSettings, HttpError } from '../lib/util.js';
+import { ah, parse, bad, conflict, notFound, audit, getSettings, clearSettingsCache, HttpError } from '../lib/util.js';
 import { seal } from '../lib/vault.js';
 import { sealField } from '../lib/fieldcrypt.js';
 import { createApplication, applicationFiles, APP_SELECT, shapeApp, addAppEvent, applicationTimeline, onApplicationDecision } from '../lib/jobs.js';
 import { verificationFor } from '../lib/docverify.js';
 import { features } from '../lib/features.js';
-import { MACHINE_SKILLS } from '../../../shared/skills.js';
+import { MACHINE_SKILLS, SKILL_CODES } from '../../../shared/skills.js';
 import { BAKONG_ID } from '../../../shared/khqr.js';
 import { sha256 } from '../lib/util.js';
 import { announce, tellApplicant, botInfo } from '../telegram/bot.js';
 
-const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 3 } });
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 6 * 1024 * 1024, files: 4 } });
+
+// Which positions HR is recruiting for and how many of each — a JSON list [{ code, count }] in company_settings,
+// managed by HR below. Empty means "general hiring" (the apply page then offers every skill, as before).
+// Old data saved as a plain list of codes is read as 1 needed each.
+const SKILL_SET = new Set(SKILL_CODES);
+async function recruitingNeeds() {
+  const s = await getSettings();
+  let raw;
+  try { raw = JSON.parse(s.recruiting_skills || '[]'); } catch { return []; }
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const it of raw) {
+    const code = typeof it === 'string' ? it : it?.code;
+    if (!SKILL_SET.has(code) || seen.has(code)) continue;
+    seen.add(code);
+    const count = typeof it === 'string' ? 1 : Math.max(1, Math.min(99, Math.round(Number(it.count) || 1)));
+    out.push({ code, count });
+  }
+  return out;
+}
 
 // ---------- public ----------
 export const publicApply = Router();
@@ -28,16 +49,17 @@ publicApply.get('/info', ah(async (req, res) => {
   const c = await getSettings();
   let bot = null;
   try { bot = await botInfo(); } catch { /* Telegram unreachable: the web form still works */ }
-  res.json({ company_en: c.company_name_en, company_km: c.company_name_km, phone: c.company_phone, bot: bot?.username || null, open: (await features()).job_applications_open });
+  res.json({ company_en: c.company_name_en, company_km: c.company_name_km, phone: c.company_phone, bot: bot?.username || null,
+    open: (await features()).job_applications_open, hiring: await recruitingNeeds() });
 }));
 
 publicApply.post('/', rateLimit({ windowMs: 60 * 60_000, limit: 5, standardHeaders: true, legacyHeaders: false, message: { error: 'Too many applications from this connection — try again later' } }),
-  upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'card', maxCount: 1 }]), ah(async (req, res) => {
+  upload.fields([{ name: 'photo', maxCount: 1 }, { name: 'card', maxCount: 1 }, { name: 'cv', maxCount: 1 }]), ah(async (req, res) => {
     if (!(await features()).job_applications_open) throw new HttpError(403, 'We are not accepting job applications at the moment');
     let body;
     try { body = JSON.parse(req.body.data || '{}'); } catch { throw bad('Invalid form'); }
     const card = req.files?.card?.[0]?.buffer;
-    const app = await createApplication(body, { PHOTO: req.files?.photo?.[0]?.buffer, ID_CARD: card, LICENCE: card }, { source: 'WEB', ip: req.ip });
+    const app = await createApplication(body, { PHOTO: req.files?.photo?.[0]?.buffer, ID_CARD: card, LICENCE: card, CV: req.files?.cv?.[0]?.buffer }, { source: 'WEB', ip: req.ip });
     announce(app.id).catch((e) => console.warn('[telegram] announce failed:', e.message));
     res.status(201).json(app);
   }));
@@ -78,6 +100,34 @@ publicApply.post('/track/:code/bakong', rateLimit({ windowMs: 60_000, limit: 10,
 // HR sees that an applicant gave a Bakong account (and its bank), not the account itself; it is copied on hire.
 const maskBakong = ({ bakong_id: b, ...a }) => ({ ...a, has_bakong: !!b, bakong_hint: b ? String(b).replace(/^(.{2}).*(@.*)$/, '$1•••$2') : null });
 const r = Router();
+
+// What HR is recruiting for: whether the public page is open, and which positions + how many of each.
+r.get('/recruiting', allow('recruitment', 'view'), ah(async (req, res) => {
+  res.json({ open: !!(await features()).job_applications_open, skills: await recruitingNeeds() });
+}));
+
+r.put('/recruiting', allow('recruitment', 'edit'), ah(async (req, res) => {
+  const d = parse(z.object({
+    open: z.boolean().optional(),
+    skills: z.array(z.object({ code: z.string(), count: z.number().int().min(1).max(99) })).max(50).optional(),
+  }), req.body);
+  if (d.open === undefined && d.skills === undefined) throw bad('Nothing to change');
+  let needs;
+  if (d.skills !== undefined) {
+    const seen = new Set();
+    needs = d.skills.filter((x) => SKILL_SET.has(x.code) && !seen.has(x.code) && seen.add(x.code)).map((x) => ({ code: x.code, count: x.count }));
+  }
+  await tx(async (db) => {
+    const put = (k, v) => db.exec(`MERGE INTO company_settings s USING (SELECT :k k, :v v FROM dual) x ON (s.setting_key = x.k)
+      WHEN MATCHED THEN UPDATE SET setting_value = x.v, updated_by = :u, updated_at = SYSTIMESTAMP
+      WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (x.k, x.v, :u)`, { k, v, u: req.user.id });
+    if (needs !== undefined) await put('recruiting_skills', JSON.stringify(needs));
+    if (d.open !== undefined) await put('ff_job_applications_open', String(d.open));
+    await audit(req, 'RECRUITING_UPDATE', 'company_settings', null, null, { open: d.open, skills: needs }, db);
+  });
+  clearSettingsCache();
+  res.json({ ok: true, open: !!(await features()).job_applications_open, skills: await recruitingNeeds() });
+}));
 
 r.get('/', allow('recruitment', 'view'), ah(async (req, res) => {
   const status = String(req.query.status || '');

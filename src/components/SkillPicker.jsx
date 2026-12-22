@@ -4,15 +4,18 @@ import { SKILLS, skillByCode } from '../../shared/skills.js';
 import { useI18n } from '../lib/i18n.jsx';
 import { cx } from './ui.jsx';
 
-export function SkillPicker({ value = [], onChange, className }) {
+export function SkillPicker({ value = [], onChange, className, only }) {
   const { lang } = useI18n();
   const km = lang === 'km';
   const set = new Set(Array.isArray(value) ? value : String(value || '').split(',').filter(Boolean));
   const toggle = (c) => { const n = new Set(set); if (n.has(c)) n.delete(c); else n.add(c); onChange([...n]); };
+  // When the company is recruiting for specific positions, `only` limits the choices to those.
+  const allow = Array.isArray(only) && only.length ? new Set(only) : null;
+  const pick = (list) => (allow ? list.filter((s) => allow.has(s.code)) : list);
   const groups = [
-    [km ? 'បើកបរ / គ្រឿងចក្រ' : 'Driving / machines', SKILLS.filter((s) => s.machines.length)],
-    [km ? 'ជំនាញផ្សេងៗ' : 'Trades', SKILLS.filter((s) => !s.machines.length)],
-  ];
+    [km ? 'បើកបរ / គ្រឿងចក្រ' : 'Driving / machines', pick(SKILLS.filter((s) => s.machines.length))],
+    [km ? 'ជំនាញផ្សេងៗ' : 'Trades', pick(SKILLS.filter((s) => !s.machines.length))],
+  ].filter(([, list]) => list.length);
   return (
     <div className={cx('space-y-2', className)}>
       {groups.map(([title, list]) => (

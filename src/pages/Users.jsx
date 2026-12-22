@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ShieldCheck, Plus, Pencil, KeyRound, Lock, Unlink, Users as UsersIcon, KeySquare } from 'lucide-react';
+import { ShieldCheck, Plus, Pencil, KeyRound, Lock, Unlink, Users as UsersIcon, KeySquare, UserCheck, Clock } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n, useEnum } from '../lib/i18n.jsx';
@@ -41,6 +41,7 @@ export default function UsersPage() {
       <PageHeader icon={ShieldCheck} title={t('users')} subtitle={km ? 'គណនីចូលប្រព័ន្ធ តួនាទី និងកំណត់ថាតួនាទីនីមួយៗអាចធ្វើអ្វីបានខ្លះ' : 'Logins, roles and exactly what each role may do. The server enforces every permission.'}
         actions={editable && tab === 'users' && <Button icon={Plus} onClick={() => setForm({ email: '', full_name: '', role_code: 'EMPLOYEE', employee_id: '', status: 'ACTIVE', password: '' })}>{t('add')}</Button>} />
       <Tabs value={tab} onChange={setTab} tabs={[{ value: 'users', icon: UsersIcon, label: km ? 'អ្នកប្រើ' : 'Users', count: list.data?.rows.length }, { value: 'roles', icon: KeySquare, label: km ? 'តួនាទី និងសិទ្ធិ' : 'Roles & permissions', count: roles.data?.roles.length }]} />
+      {tab === 'users' && <UserStats rows={list.data?.rows} km={km} />}
       {tab === 'users' ? (
         <Card padded={false}>
           {list.error && <div className="p-4"><ErrorBox error={list.error} /></div>}
@@ -83,5 +84,33 @@ export default function UsersPage() {
       <ConfirmDialog open={!!unlink} onClose={() => setUnlink(null)} title="Unlink Google" message={`${unlink?.email}: the Google account will be unlinked and current sessions ended.`}
         onConfirm={async () => { await api.post(`/users/${unlink.id}/unlink-google`); toast.success('Unlinked'); list.reload(); }} />
     </>
+  );
+}
+
+/** A quick count of the people who use the system, from the loaded user list. */
+function UserStats({ rows, km }) {
+  if (!rows) return null;
+  const now = Date.now();
+  const DAY = 86400000;
+  const signedIn = rows.filter((u) => u.last_login_at).length;
+  const active = rows.filter((u) => u.status === 'ACTIVE').length;
+  const recent = rows.filter((u) => u.last_login_at && now - new Date(u.last_login_at).getTime() < 7 * DAY).length;
+  const cards = [
+    { icon: UsersIcon, c: '#2563eb', label: km ? 'អ្នកប្រើសរុប' : 'Total users', value: rows.length, sub: km ? `${active} សកម្ម` : `${active} active` },
+    { icon: UserCheck, c: '#16a34a', label: km ? 'បានចូលប្រើ' : 'Have signed in', value: signedIn, sub: km ? `${rows.length - signedIn} មិនទាន់ចូល` : `${rows.length - signedIn} never` },
+    { icon: Clock, c: '#9333ea', label: km ? 'ចូលក្នុង ៧ ថ្ងៃ' : 'Active in 7 days', value: recent, sub: km ? 'ថ្មីៗ' : 'recently' },
+  ];
+  return (
+    <div className="mb-4 grid gap-3 sm:grid-cols-3">
+      {cards.map((s) => (
+        <div key={s.label} className="flex items-center gap-3 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+          <span className="grid size-11 shrink-0 place-items-center rounded-xl" style={{ background: `${s.c}1a`, color: s.c }}><s.icon className="size-5" /></span>
+          <div className="min-w-0">
+            <div className="text-2xl font-black leading-none tabular-nums text-slate-800">{s.value}</div>
+            <div className="mt-1 truncate text-xs font-semibold text-slate-500">{s.label} · <span className="font-normal text-slate-400">{s.sub}</span></div>
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }

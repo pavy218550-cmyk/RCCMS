@@ -4,7 +4,7 @@
 import { exec, one } from '../db.js';
 import { sha256, notify } from './util.js';
 
-export const deviceHash = (req) => sha256(`rccms-device:${req.headers['user-agent'] || '-'}`);
+export const deviceHash = (req) => sha256(`rccms-device:${req?.headers?.['user-agent'] || '-'}`);
 /** Short token claim (first 24 hex chars of the device hash). */
 export const deviceClaim = (req) => deviceHash(req).slice(0, 24);
 

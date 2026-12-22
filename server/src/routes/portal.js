@@ -122,16 +122,24 @@ async function loadThread(id, u) {
 r.get('/threads/:id', ah(async (req, res) => {
   const { t, mine } = await loadThread(req.params.id, req.user);
   const rows = await query(
-    `SELECT id, from_side, body, kind, attach_token, attach_name, attach_mime, attach_size, lat, lng,
-            TO_CHAR(created_at,'YYYY-MM-DD"T"HH24:MI:SS') created_at
+    `SELECT id, sender_id, from_side, body, kind, attach_token, attach_name, attach_mime, attach_size, lat, lng, reply_to_id,
+            TO_CHAR(created_at,'YYYY-MM-DD"T"HH24:MI:SS') created_at,
+            TO_CHAR(edited_at,'YYYY-MM-DD"T"HH24:MI:SS') edited_at, TO_CHAR(deleted_at,'YYYY-MM-DD"T"HH24:MI:SS') deleted_at
        FROM portal_messages WHERE thread_id = :id ORDER BY created_at`, { id: t.id });
-  const messages = rows.map((m) => ({
-    id: m.id, from_side: m.from_side, body: m.body, created_at: m.created_at,
-    kind: m.kind || 'TEXT',
-    attach_url: m.attach_token ? `/api/public/msg-file/${m.attach_token}` : null,
-    attach_name: m.attach_name, attach_mime: m.attach_mime, attach_size: m.attach_size != null ? Number(m.attach_size) : null,
-    lat: m.lat != null ? Number(m.lat) : null, lng: m.lng != null ? Number(m.lng) : null,
-  }));
+  const messages = rows.map((m) => {
+    const deleted = !!m.deleted_at;
+    return {
+      id: m.id, from_side: m.from_side, created_at: m.created_at,
+      own: !!m.sender_id && m.sender_id === req.user.id,
+      deleted, edited: !deleted && !!m.edited_at, reply_to: m.reply_to_id || null,
+      body: deleted ? null : m.body,
+      kind: deleted ? 'DELETED' : (m.kind || 'TEXT'),
+      attach_url: !deleted && m.attach_token ? `/api/public/msg-file/${m.attach_token}` : null,
+      attach_name: deleted ? null : m.attach_name, attach_mime: deleted ? null : m.attach_mime,
+      attach_size: !deleted && m.attach_size != null ? Number(m.attach_size) : null,
+      lat: !deleted && m.lat != null ? Number(m.lat) : null, lng: !deleted && m.lng != null ? Number(m.lng) : null,
+    };
+  });
   // Opening the thread clears the reader's unread counter for it.
   await exec(`UPDATE portal_threads SET ${mine ? 'unread_cust' : 'unread_staff'} = 0 WHERE id = :id`, { id: t.id });
   const booking = await threadBooking(t.id);
@@ -193,18 +201,50 @@ r.post('/threads/:id/messages', msgUpload.single('file'), ah(async (req, res) =>
     throw bad('Write a message or attach something');
   }
 
+  // Optional reply-to: it must be a live message in this same thread.
+  let replyTo = typeof req.body.reply_to === 'string' && req.body.reply_to ? req.body.reply_to.slice(0, 32) : null;
+  if (replyTo && !(await one('SELECT 1 ok FROM portal_messages WHERE id = :m AND thread_id = :t AND deleted_at IS NULL', { m: replyTo, t: t.id }))) replyTo = null;
+
   await tx(async (db) => {
     await db.exec(
-      `INSERT INTO portal_messages (thread_id, sender_id, from_side, body, kind, attach_token, attach_name, attach_mime, attach_size, attach_data, lat, lng)
-       VALUES (:t, :u, :side, :b, :k, :tok, :nm, :mm, :sz, :dt, :lt, :lg)`,
+      `INSERT INTO portal_messages (thread_id, sender_id, from_side, body, kind, attach_token, attach_name, attach_mime, attach_size, attach_data, lat, lng, reply_to_id)
+       VALUES (:t, :u, :side, :b, :k, :tok, :nm, :mm, :sz, :dt, :lt, :lg, :rt)`,
       { t: t.id, u: req.user.id, side: mine ? 'CUSTOMER' : 'STAFF', b: body || null,
-        k: row.k, tok: row.tok, nm: row.name, mm: row.mime, sz: row.size, dt: row.data, lt: row.lat, lg: row.lng });
+        k: row.k, tok: row.tok, nm: row.name, mm: row.mime, sz: row.size, dt: row.data, lt: row.lat, lg: row.lng, rt: replyTo });
     await db.exec(`UPDATE portal_threads SET last_at = SYSTIMESTAMP,
                      ${mine ? 'unread_staff = unread_staff + 1' : 'unread_cust = unread_cust + 1'} WHERE id = :id`, { id: t.id });
     const preview = body || (kind === 'IMAGE' ? '📷 Photo' : kind === 'VOICE' ? '🎤 Voice message' : kind === 'FILE' ? `📎 ${row.name}` : kind === 'LOCATION' ? '📍 Location' : '');
     if (mine) await notify(db, { role: 'ADMIN', title: 'Customer replied', message: `${req.user.name || req.user.email}: ${preview.slice(0, 80)}`, link: '/portal' });
     else await notify(db, { userId: t.customer_id, title: 'Reply from the company', message: preview.slice(0, 120), link: '/inbox' });
   });
+  res.json({ ok: true });
+}));
+
+// Edit the text of one's own message (text messages only; captions on attachments count as text too).
+r.patch('/threads/:id/messages/:mid', ah(async (req, res) => {
+  const { t } = await loadThread(req.params.id, req.user);
+  const body = parse(z.object({ body: z.string().trim().min(1).max(2000) }), req.body).body;
+  const m = await one('SELECT sender_id, kind, deleted_at FROM portal_messages WHERE id = :m AND thread_id = :t', { m: req.params.mid, t: t.id });
+  if (!m) throw notFound('Message not found');
+  if (m.deleted_at) throw bad('This message was deleted');
+  if (m.sender_id !== req.user.id) throw forbidden('You can edit only your own messages');
+  if ((m.kind || 'TEXT') !== 'TEXT') throw bad('Only text messages can be edited');
+  await exec('UPDATE portal_messages SET body = :b, edited_at = SYSTIMESTAMP WHERE id = :m', { b: body, m: req.params.mid });
+  await audit(req, 'PORTAL_MESSAGE_EDIT', 'portal_messages', req.params.mid);
+  res.json({ ok: true });
+}));
+
+// Delete a message: the sender removes their own; staff may remove any (moderation). Soft delete keeps the thread intact.
+r.delete('/threads/:id/messages/:mid', ah(async (req, res) => {
+  const { t } = await loadThread(req.params.id, req.user);
+  const m = await one('SELECT sender_id, deleted_at FROM portal_messages WHERE id = :m AND thread_id = :t', { m: req.params.mid, t: t.id });
+  if (!m) throw notFound('Message not found');
+  if (m.deleted_at) return res.json({ ok: true });
+  if (m.sender_id !== req.user.id && !canEdit(req.user)) throw forbidden('You can delete only your own messages');
+  await exec(`UPDATE portal_messages SET deleted_at = SYSTIMESTAMP, body = NULL,
+                attach_token = NULL, attach_name = NULL, attach_mime = NULL, attach_size = NULL, attach_data = NULL, lat = NULL, lng = NULL
+              WHERE id = :m`, { m: req.params.mid });
+  await audit(req, 'PORTAL_MESSAGE_DELETE', 'portal_messages', req.params.mid);
   res.json({ ok: true });
 }));
 

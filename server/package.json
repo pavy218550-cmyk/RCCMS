@@ -5,8 +5,9 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --watch-path=src --watch-path=../shared src/server.js",
-    "db:migrate": "node scripts/migrate.js",
-    "db:reset": "node scripts/migrate.js --reset",
+    "db:migrate": "node scripts/pg_migrate.js",
+    "db:reset": "node scripts/pg_migrate.js --reset",
+    "db:migrate:oracle": "node scripts/migrate.js",
     "db:seed": "node scripts/seed.js && node scripts/data-encrypt.js --if-key",
     "test": "node --test --test-concurrency=1 \"test/*.test.js\"",
     "vault:key": "node scripts/vault-key.js",
@@ -35,6 +36,7 @@
     "multer": "^2.5.0",
     "nodemailer": "^10.6.7",
     "oracledb": "^26.1.0",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   }
 }

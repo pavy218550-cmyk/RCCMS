@@ -24,6 +24,7 @@ const fmt = (amount, currency) => (currency === 'KHR'
 
 export function KhqrCard({ qr, name, amount, currency = 'USD', sub, className, size = 200 }) {
   const usd = currency !== 'KHR';
+  const anyAmount = amount == null || !(Number(amount) > 0); // a receive QR where the payer types the amount
   return (
     <div className={cx('mx-auto w-[260px] overflow-hidden rounded-2xl bg-white text-slate-900 shadow-lg ring-1 ring-slate-200 print:break-inside-avoid print:shadow-none', className)}>
       <div className="relative flex h-12 items-center justify-center bg-[#E1232E]">
@@ -33,8 +34,9 @@ export function KhqrCard({ qr, name, amount, currency = 'USD', sub, className, s
       <div className="px-6 pb-3 pt-4">
         <div className="truncate text-sm text-slate-600">{name}</div>
         <div className="mt-0.5 flex items-baseline gap-1.5">
-          <span className="text-2xl font-extrabold tabular-nums">{fmt(amount, currency)}</span>
-          <span className="text-sm font-semibold text-slate-500">{usd ? 'USD' : 'KHR'}</span>
+          {anyAmount
+            ? <span className="text-lg font-bold text-slate-700">Any amount · តាមចិត្ត</span>
+            : <><span className="text-2xl font-extrabold tabular-nums">{fmt(amount, currency)}</span><span className="text-sm font-semibold text-slate-500">{usd ? 'USD' : 'KHR'}</span></>}
         </div>
         {sub && <div className="truncate text-[11px] text-slate-400">{sub}</div>}
       </div>

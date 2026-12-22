@@ -239,6 +239,7 @@ export function PayoutDetail({ id, onClose, onChange }) {
   const [scan, setScan] = useState(false);
   const [busy, setBusy] = useState(null);
   const [ask, setAsk] = useState(null); // 'approve' | 'reject' | 'cancel'
+  const [payDate, setPayDate] = useState(''); // the collect date chosen when approving
   const [kq, setKq] = useState(null); // line being paid by KHQR: { line, ref, busy }
   const p = x.data;
   const isForeman = p && user?.employeeId === p.foreman_id;
@@ -271,10 +272,11 @@ export function PayoutDetail({ id, onClose, onChange }) {
       setKq(null);
     } catch (e) { toast.error(e.message); setKq((s) => ({ ...s, busy: false })); }
   };
-  const decide = async (kind, note) => {
+  const decide = async (kind, note, extra) => {
     try {
-      await api.post(`/crews/payouts/${id}/${kind}`, { note: note || null });
+      await api.post(`/crews/payouts/${id}/${kind}`, { note: note || null, ...extra });
       toast.success(kind === 'approve' ? (km ? 'បានអនុម័ត' : 'Approved') : kind === 'reject' ? (km ? 'បានបដិសេធ' : 'Rejected') : (km ? 'បានបោះបង់' : 'Cancelled'));
+      setAsk(null);
       changed();
     } catch (e) { toast.error(e.message); }
   };
@@ -302,11 +304,13 @@ export function PayoutDetail({ id, onClose, onChange }) {
             <div className="rounded-2xl bg-slate-50 p-3 ring-1 ring-slate-100">
               <div className="text-xs text-slate-500">{km ? 'បានប្រគល់' : 'Handed out'}</div>
               <div className="text-xl font-extrabold text-navy-800">{p.handed}/{p.lines}</div>
+              {Number(p.remaining_amount) > 0 && <div className="text-[11px] font-semibold text-amber-600">{km ? 'នៅសល់ត្រូវបើក ' : 'left to pay '}{money(p.remaining_amount, p.currency)}</div>}
             </div>
           </div>
           <dl className="mb-4 grid gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
             <div><dt className="inline text-slate-500">{km ? 'សម្រាប់៖ ' : 'For: '}</dt><dd className="inline font-semibold text-navy-800">{p.purpose}</dd></div>
             {p.period_from && <div><dt className="inline text-slate-500">{km ? 'រយៈពេល៖ ' : 'Period: '}</dt><dd className="inline">{date(p.period_from, lang)} – {date(p.period_to, lang)}</dd></div>}
+            {p.pay_date && <div><dt className="inline text-slate-500">{km ? '📅 ថ្ងៃបើកលុយ៖ ' : '📅 Pay-out date: '}</dt><dd className="inline font-bold text-emerald-700">{date(p.pay_date, lang)}</dd></div>}
             <div><dt className="inline text-slate-500">{km ? 'អ្នកស្នើ៖ ' : 'Asked by: '}</dt><dd className="inline">{p.created_by_name} · {dateTime(p.created_at, lang)}</dd></div>
             {p.decided_by_name && <div><dt className="inline text-slate-500">{p.status === 'CANCELLED' ? (km ? 'បោះបង់ដោយ៖ ' : 'Cancelled by: ') : (km ? 'សម្រេចដោយ៖ ' : 'Decided by: ')}</dt>
               <dd className="inline">{p.decided_by_name} · {dateTime(p.decided_at, lang)}{p.decision_note ? ` — ${p.decision_note}` : ''}</dd></div>}
@@ -359,8 +363,17 @@ export function PayoutDetail({ id, onClose, onChange }) {
           </Modal>
           <CardQrScanner open={scan} onClose={() => setScan(false)} onScan={onScan} title={km ? 'ស្កេនកាតអ្នកទទួលលុយ' : 'Scan the card of each person paid'}
             hint={km ? 'ស្កេនកាតបុគ្គលិកពេលប្រគល់លុយឱ្យគាត់ផ្ទាល់ដៃ — ជាភស្តុតាងថាគាត់បានទទួល។' : 'Scan each person’s card as you hand them the cash — it is the record that they received it.'} />
-          <ConfirmDialog open={ask === 'approve'} title={km ? 'អនុម័តការបើកលុយ?' : 'Approve this payout?'} confirmLabel={km ? 'អនុម័ត' : 'Approve'} tone="success"
-            message={`${money(p.total_amount, p.currency)} · ${p.lines} ${km ? 'នាក់' : 'people'}`} onConfirm={() => decide('approve')} onClose={() => setAsk(null)} />
+          <Modal open={ask === 'approve'} onClose={() => setAsk(null)} size="sm" title={km ? 'អនុម័តការបើកលុយ?' : 'Approve this payout?'}
+            footer={<><Button variant="outline" onClick={() => setAsk(null)}>{km ? 'បោះបង់' : 'Cancel'}</Button>
+              <Button variant="success" icon={CheckCircle2} onClick={() => decide('approve', null, { pay_date: payDate || null })}>{km ? 'អនុម័ត' : 'Approve'}</Button></>}>
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-navy-800">{money(p.total_amount, p.currency)} · {p.lines} {km ? 'នាក់' : 'people'}</p>
+              <Field label={km ? '📅 ថ្ងៃបើកលុយ (ប្រាប់មេការ និងកូនក្រុម)' : '📅 Pay-out date (tells the foreman and crew)'}
+                hint={km ? 'ប្រព័ន្ធនឹងជូនដំណឹងដល់គ្រប់គ្នាក្នុងបញ្ជីឲ្យមកទទួលលុយ។ ទុកទទេបើមិនទាន់កំណត់ថ្ងៃ។' : 'Everyone on the payout is notified to come and collect. Leave blank if no date yet.'}>
+                <Input type="date" value={payDate} onChange={(e) => setPayDate(e.target.value)} />
+              </Field>
+            </div>
+          </Modal>
           <ConfirmDialog open={ask === 'reject'} title={km ? 'បដិសេធការបើកលុយ?' : 'Reject this payout?'} confirmLabel={km ? 'បដិសេធ' : 'Reject'} tone="danger" withReason reasonRequired
             onConfirm={(reason) => decide('reject', reason)} onClose={() => setAsk(null)} />
           <ConfirmDialog open={ask === 'cancel'} title={km ? 'បោះបង់សំណើនេះ?' : 'Cancel this request?'} confirmLabel={km ? 'បោះបង់សំណើ' : 'Cancel request'} tone="danger" withReason

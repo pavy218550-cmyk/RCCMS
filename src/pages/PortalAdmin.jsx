@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessagesSquare, LayoutGrid, Tags, Send, Plus, Pencil, Trash2, Building2, Lock, Unlock, UserRound, Newspaper, Star, Handshake, Paperclip, ImagePlus, MapPin } from 'lucide-react';
-import ChatAttachment from '../components/ChatAttachment.jsx';
+import MessageBubble, { ComposerBanner } from '../components/MessageBubble.jsx';
 import BookingPanel from '../components/BookingPanel.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -78,6 +78,9 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
   const [state, setState] = useState({ loading: true, thread: null, messages: [], booking: null });
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reply, setReply] = useState(null);
+  const [editing, setEditing] = useState(null);
+  const [delTarget, setDelTarget] = useState(null);
   const endRef = useRef(null);
   const fileRef = useRef(null);
   const imgRef = useRef(null);
@@ -90,13 +93,25 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
   const send = async () => {
     const body = text.trim(); if (!body) return;
     setBusy(true);
-    try { await api.post(`/portal/threads/${id}/messages`, { body }); setText(''); await load(); onChanged?.(); }
-    catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+    try {
+      if (editing) await api.patch(`/portal/threads/${id}/messages/${editing.id}`, { body });
+      else await api.post(`/portal/threads/${id}/messages`, { body, reply_to: reply?.id });
+      setText(''); setReply(null); setEditing(null); await load(); onChanged?.();
+    } catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
   };
   const postForm = async (fd) => {
+    if (reply?.id) fd.append('reply_to', reply.id);
     setBusy(true);
-    try { await api.post(`/portal/threads/${id}/messages`, fd); await load(); onChanged?.(); }
+    try { await api.post(`/portal/threads/${id}/messages`, fd); setReply(null); await load(); onChanged?.(); }
     catch (e) { toast.error(e.message || 'Error'); } finally { setBusy(false); }
+  };
+  const startEdit = (m) => { setEditing(m); setReply(null); setText(m.body || ''); };
+  const startReply = (m) => { setEditing(null); setReply(m); };
+  const cancelCompose = () => { if (editing) setText(''); setEditing(null); setReply(null); };
+  const doDelete = async () => {
+    if (!delTarget) return;
+    try { await api.del(`/portal/threads/${id}/messages/${delTarget.id}`); setDelTarget(null); await load(); onChanged?.(); }
+    catch (e) { toast.error(e.message || 'Error'); }
   };
   const onPick = (e) => {
     const f = e.target.files?.[0]; e.target.value = '';
@@ -122,6 +137,7 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
   if (state.loading) return <Loading rows={5} />;
   if (!state.thread) return <Empty title={T('Not found', 'រកមិនឃើញ')} />;
   const closed = state.thread.status === 'CLOSED';
+  const byId = Object.fromEntries(state.messages.map((x) => [x.id, x]));
   return (
     <div className="flex h-[70vh] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white">
       <div className="flex items-center gap-2 border-b border-slate-100 bg-slate-50/80 px-4 py-3">
@@ -137,21 +153,12 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
       <div className="no-scrollbar flex-1 space-y-3 overflow-y-auto bg-gradient-to-b from-slate-50/50 to-white px-4 py-4">
         {state.messages.map((m) => {
           const staff = m.from_side === 'STAFF';
-          const media = m.kind && m.kind !== 'TEXT';
           return (
-            <div key={m.id} className={cx('flex', staff ? 'justify-end' : 'justify-start')}>
-              <div className="max-w-[80%]">
-                <div className={cx('mb-0.5 flex items-center gap-1 text-[11px] font-bold', staff ? 'justify-end text-sky-700' : 'text-slate-500')}>
-                  {staff ? <><Building2 className="size-3" />{T('You (company)', 'អ្នក (ក្រុមហ៊ុន)')}</> : <><UserRound className="size-3" />{state.thread.customer_name}</>}
-                </div>
-                <div className={cx('overflow-hidden rounded-2xl text-sm shadow-sm', media ? 'p-1' : 'px-3.5 py-2',
-                  staff ? 'rounded-br-sm bg-sky-600 text-white' : 'rounded-bl-sm bg-white text-slate-700 ring-1 ring-slate-200')}>
-                  {media && <ChatAttachment m={m} mine={staff} T={T} />}
-                  {m.body && <div className={cx('whitespace-pre-wrap', media && 'px-2.5 pb-1.5 pt-2')}>{m.body}</div>}
-                </div>
-                <div className={cx('mt-0.5 text-[10px] text-slate-400', staff ? 'text-right' : 'text-left')}>{time(m.created_at)}</div>
-              </div>
-            </div>
+            <MessageBubble key={m.id} m={m} mine={staff} T={T} accent="sky" byId={byId}
+              leftLabel={<div className="mb-0.5 flex items-center gap-1 text-[11px] font-bold text-slate-500"><UserRound className="size-3" />{state.thread.customer_name}</div>}
+              onReply={editable && !closed ? startReply : undefined}
+              onEdit={editable && !closed && m.own && m.kind === 'TEXT' ? startEdit : undefined}
+              onDelete={editable && !closed ? setDelTarget : undefined} />
           );
         })}
         <div ref={endRef} />
@@ -159,6 +166,8 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
       {!editable ? <div className="border-t border-slate-100 px-4 py-3 text-center text-xs text-slate-400">{T('You can read these but not reply.', 'អ្នកអាចអានប៉ុណ្ណោះ មិនអាចឆ្លើយតបទេ។')}</div>
         : closed ? <div className="border-t border-slate-100 px-4 py-3 text-center text-sm text-slate-400">{T('Closed — reopen to reply.', 'បានបិទ — បើកវិញដើម្បីឆ្លើយ។')}</div>
           : (
+            <>
+            <ComposerBanner mode={editing ? 'edit' : reply ? 'reply' : null} target={editing || reply} T={T} onCancel={cancelCompose} />
             <div className="flex items-end gap-1 border-t border-slate-100 p-3">
               <input ref={imgRef} type="file" accept="image/*" hidden onChange={onPick} />
               <input ref={fileRef} type="file" hidden onChange={onPick} />
@@ -172,7 +181,10 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} className="max-h-32 min-h-11 flex-1 resize-none" maxLength={2000} />
               <Button icon={Send} loading={busy} onClick={send} disabled={!text.trim()}>{T('Send', 'ផ្ញើ')}</Button>
             </div>
+            </>
           )}
+      <ConfirmDialog open={!!delTarget} onClose={() => setDelTarget(null)} title={T('Delete message?', 'លុបសារ?')}
+        message={T('This message will be removed for everyone.', 'សារនេះនឹងត្រូវលុបចេញសម្រាប់គ្រប់គ្នា។')} confirmLabel={T('Delete', 'លុប')} onConfirm={doDelete} />
     </div>
   );
 }

@@ -22,6 +22,7 @@
     "@fontsource/siemreap": "^5.3.1",
     "@react-oauth/google": "^0.13.5",
     "@vitejs/plugin-react": "latest",
+    "@vladmandic/human": "^3.3.6",
     "decimal.js": "^10.6.0",
     "framer-motion": "^15.0.2",
     "html5-qrcode": "^2.3.9",

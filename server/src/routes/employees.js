@@ -18,6 +18,31 @@ import { applicationFiles, addAppEvent } from '../lib/jobs.js';
 import bcrypt from 'bcryptjs';
 import { generatePassword } from '../../../shared/password.js';
 
+/**
+ * Give an employee a sign-in account: e-mail from their own address or their employee code, a one-time password
+ * they must change at first sign-in. Skipped if that e-mail already has an account. The password is shown once to
+ * HR (see hideSalary → new_login) and, when the hire came from a Telegram application, sent to them on Telegram.
+ * Returns the new user id, or null if one already existed. Used by both "Hire" and adding an employee directly.
+ */
+async function createEmployeeLogin(db, employeeId, req, { app = null } = {}) {
+  const emp = await db.one('SELECT emp_code, name_en, email FROM employees WHERE id = :e', { e: employeeId });
+  const s = await getSettings();
+  const domain = (String(s.company_email || '').split('@')[1] || 'rccms.local').toLowerCase();
+  const email = (emp.email || `${emp.emp_code.toLowerCase().replace(/[^a-z0-9]/g, '')}@${domain}`).toLowerCase();
+  if (await db.one('SELECT id FROM users WHERE LOWER(email) = :e', { e: email })) return null;
+  const password = generatePassword(12);
+  // Drivers / machine operators sign in with the DRIVER role, everyone else EMPLOYEE (switch: role_from_skills).
+  const skills = (await db.query('SELECT skill_code FROM employee_skills WHERE employee_id = :e', { e: employeeId })).map((x) => x.skill_code);
+  const role = (await features()).role_from_skills ? roleForSkills(skills) : 'EMPLOYEE';
+  const out = await db.exec(`INSERT INTO users (email, full_name, role_code, employee_id, status, password_hash, must_change_password)
+                             VALUES (:e, :n, :r, :emp, 'ACTIVE', :h, 'Y') RETURNING id INTO :id`,
+  { e: email, n: emp.name_en, r: role, emp: employeeId, h: await bcrypt.hash(password, 12), id: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32 } });
+  await audit(req, 'USER_CREATE', 'users', email, null, { email, role_code: role, employee_id: employeeId, from_application: app?.app_no || null }, db);
+  req.newLogin = { email, password, url: s.public_url || process.env.APP_URL || null, appId: app?.id || null,
+    telegram: !!app?.telegram_chat_id && !!process.env.TELEGRAM_BOT_TOKEN };
+  return out.outBinds.id[0];
+}
+
 /** The application becomes HIRED and the applicant's selfie becomes the ID-card photo. */
 async function hireFromApplication(db, appId, employeeId, req) {
   const a = await db.one(`SELECT id, app_no, status, telegram_chat_id, telegram_user FROM job_applications WHERE id = :id FOR UPDATE`, { id: appId });
@@ -30,25 +55,10 @@ async function hireFromApplication(db, appId, employeeId, req) {
     await db.exec('DELETE FROM telegram_links WHERE employee_id = :e OR chat_id = :c', { e: employeeId, c: a.telegram_chat_id });
     await db.exec('INSERT INTO telegram_links (employee_id, chat_id, tg_username) VALUES (:e, :c, :u)', { e: employeeId, c: a.telegram_chat_id, u: a.telegram_user ? String(a.telegram_user).slice(0, 80) : null });
   }
-  // A login for the new employee: e-mail from the employee code, a one-time password they must change at first sign-in.
-  // The password is shown once to HR and sent to the applicant's Telegram (after the transaction commits, see hideSalary).
-  const emp = await db.one('SELECT emp_code, name_en, email FROM employees WHERE id = :e', { e: employeeId });
-  const s = await getSettings();
-  const domain = (String(s.company_email || '').split('@')[1] || 'rccms.local').toLowerCase();
-  const email = (emp.email || `${emp.emp_code.toLowerCase().replace(/[^a-z0-9]/g, '')}@${domain}`).toLowerCase();
-  const taken = await db.one('SELECT id, employee_id FROM users WHERE LOWER(email) = :e', { e: email });
-  if (!taken && (await features()).auto_login_on_hire) {
-    const password = generatePassword(12);
-    // Drivers / machine operators sign in with the DRIVER role, everyone else EMPLOYEE (switch: role_from_skills).
-    const skills = (await db.query('SELECT skill_code FROM employee_skills WHERE employee_id = :e', { e: employeeId })).map((x) => x.skill_code);
-    const role = (await features()).role_from_skills ? roleForSkills(skills) : 'EMPLOYEE';
-    const out = await db.exec(`INSERT INTO users (email, full_name, role_code, employee_id, status, password_hash, must_change_password)
-                               VALUES (:e, :n, :r, :emp, 'ACTIVE', :h, 'Y') RETURNING id INTO :id`,
-    { e: email, n: emp.name_en, r: role, emp: employeeId, h: await bcrypt.hash(password, 12), id: { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32 } });
-    await db.exec('UPDATE job_applications SET user_id = :u WHERE id = :id', { u: out.outBinds.id[0], id: a.id });
-    await audit(req, 'USER_CREATE', 'users', email, null, { email, role_code: role, employee_id: employeeId, from_application: a.app_no }, db);
-    req.newLogin = { email, password, url: s.public_url || process.env.APP_URL || null, appId: a.id,
-      telegram: !!a.telegram_chat_id && !!process.env.TELEGRAM_BOT_TOKEN };
+  // A login for the new employee, with the applicant's Telegram so the password can reach them there.
+  if ((await features()).auto_login_on_hire) {
+    const userId = await createEmployeeLogin(db, employeeId, req, { app: a });
+    if (userId) await db.exec('UPDATE job_applications SET user_id = :u WHERE id = :id', { u: userId, id: a.id });
   }
   const files = await applicationFiles(db, a.id);
   const photo = files.find((f) => f.kind === 'PHOTO');
@@ -213,6 +223,8 @@ export default crud({
   async afterCreate(db, id, data, req) {
     if (req.skills?.length) await saveSkills(db, id, req.skills);
     if (req.applicationId) await hireFromApplication(db, req.applicationId, id, req);
+    // Added directly (not from an application): still give them a sign-in account + password, shown once to HR.
+    else if ((await features()).auto_login_on_hire) await createEmployeeLogin(db, id, req);
     if (req.idScan) await db.exec('UPDATE employee_documents SET employee_id = :e WHERE id = :d', { e: id, d: req.idScan.id });
     await db.exec(`INSERT INTO salary_settings (employee_id, basic_salary, allowance, currency, effective_from, reason, created_by)
                    VALUES (:e, :b, :a, :c, TO_DATE(:d,'YYYY-MM-DD'), 'Initial salary', :u)`,

@@ -10,6 +10,7 @@ import { initPool, closePool, tx, query, one, oracledb } from '../src/db.js';
 import { app } from '../src/server.js';
 import { signToken } from '../src/auth.js';
 import { ensureDefaultPermissions, loadPermissions } from '../src/lib/permissions.js';
+import { seedReference } from './reference-data.js';
 import { D, n2, r2, hourlyRate, overtimeAmount, hoursBetween, fuelTotal } from '../src/lib/money.js';
 
 const OUT = { dir: oracledb.BIND_OUT, type: oracledb.STRING, maxSize: 32 };
@@ -39,49 +40,7 @@ async function main() {
   const hash = await bcrypt.hash(DEMO_PASSWORD, 12);
 
   // ================= reference data =================
-  await tx(async (db) => {
-    const roles = [
-      ['SUPER_ADMIN', 'Super Admin', 'អ្នកគ្រប់គ្រងជាន់ខ្ពស់', 1, '#0f2747', 'Owner / general director. Always has every permission.', 'ម្ចាស់ក្រុមហ៊ុន ឬនាយកប្រតិបត្តិ — មានសិទ្ធិគ្រប់យ៉ាងជានិច្ច'],
-      ['ADMIN', 'Admin', 'អ្នកគ្រប់គ្រង', 2, '#2563eb', 'Office manager: approves payroll and spending, manages operations.', 'អ្នកគ្រប់គ្រងការិយាល័យ — អនុម័តប្រាក់ខែ និងចំណាយ'],
-      ['HR', 'HR Manager', 'ប្រធានធនធានមនុស្ស', 3, '#0d9488', 'Employees, documents, attendance, overtime and payroll preparation.', 'បុគ្គលិក ឯកសារ វត្តមាន ម៉ោងបន្ថែម និងរៀបចំប្រាក់ខែ'],
-      ['ACCOUNTANT', 'Accountant', 'គណនេយ្យករ', 4, '#9333ea', 'Expenses, income, loans, payroll review and payment.', 'ចំណាយ ចំណូល ប្រាក់ខ្ចី ពិនិត្យ និងបើកប្រាក់ខែ'],
-      ['PM', 'Project Manager', 'ប្រធានគម្រោង', 5, '#f59e0b', 'Runs own projects: site team, equipment, fuel, site attendance and the map.', 'គ្រប់គ្រងគម្រោងរបស់ខ្លួន — ក្រុមការងារ គ្រឿងចក្រ ប្រេង និងផែនទី'],
-      ['EMPLOYEE', 'Employee', 'បុគ្គលិក', 6, '#64748b', 'Self-service: QR check-in, own payslips and loans.', 'សេវាខ្លួនឯង — ស្កេនវត្តមាន មើលបង្កាន់ដៃប្រាក់ខែ និងប្រាក់ខ្ចី'],
-    ];
-    for (const [c, en, km, so, color, de, dk] of roles) {
-      await db.exec(`INSERT INTO roles (code, name_en, name_km, sort_order, color, description_en, description_km, is_system, data_scope)
-                     VALUES (:1,:2,:3,:4,:5,:6,:7,'Y',:8)`, [c, en, km, so, color, de, dk, c === 'PM' ? 'OWN_PROJECTS' : 'ALL']);
-    }
-    await ensureDefaultPermissions(db);
-    const settings = {
-      company_name_en: 'RCCMS Road Construction Co., Ltd.',
-      company_name_km: 'ក្រុមហ៊ុន សាងសង់ផ្លូវ អ.រ.ស.ម ឯ.ក',
-      company_address: 'No. 25, Street 271, Sangkat Toul Tumpung II, Khan Chamkarmon, Phnom Penh, Cambodia',
-      company_phone: '+855 23 900 271', company_email: 'office@rccms.local',
-      company_registration: 'MOC Reg. No. 00012345 · VAT TIN K001-901234567',
-      company_logo: '/logo.svg', default_currency: 'USD', default_language: 'km',
-      payroll_day: '5', working_days_per_month: '26', standard_hours_per_day: '8', work_days: 'MON,TUE,WED,THU,FRI,SAT',
-      work_start: '07:00', work_end: '17:00', lunch_break_minutes: '60', late_grace_minutes: '10', min_shift_minutes: '1',
-      overtime_multiplier: '1.5', overtime_multiplier_holiday: '2', qr_rotation_seconds: '60',
-      allow_self_approval: 'false', pdf_footer: 'This payslip is computer generated. Scan the QR code to verify authenticity.',
-      payslip_signatory: 'Sok Dara, General Director',
-    };
-    for (const [k, v] of Object.entries(settings)) await db.exec('INSERT INTO company_settings (setting_key, setting_value) VALUES (:1,:2)', [k, v]);
-    const cats = [['SALARY', 'Salary', 'ប្រាក់ខែ', '#172B4D'], ['FUEL', 'Fuel', 'ប្រេងឥន្ធនៈ', '#F59E0B'], ['VEHICLE_REPAIR', 'Vehicle Repair', 'ជួសជុលយានយន្ត', '#DC2626'],
-      ['SPARE_PARTS', 'Spare Parts', 'គ្រឿងបន្លាស់', '#EA580C'], ['MATERIALS', 'Materials', 'សម្ភារៈសំណង់', '#2563EB'], ['TRANSPORT', 'Transportation', 'ដឹកជញ្ជូន', '#0891B2'],
-      ['OFFICE', 'Office Expenses', 'ចំណាយការិយាល័យ', '#7C3AED'], ['RENTAL', 'Equipment Rental', 'ជួលគ្រឿងចក្រ', '#DB2777'], ['PROJECT', 'Project Expenses', 'ចំណាយគម្រោង', '#16A34A'],
-      ['OTHER', 'Other Expenses', 'ចំណាយផ្សេងៗ', '#64748B']];
-    for (const c of cats) await db.exec('INSERT INTO expense_categories (code, name_en, name_km, color) VALUES (:1,:2,:3,:4)', c);
-    const positions = [
-      ['General Director', 'អគ្គនាយក', 'Management'], ['Admin Officer', 'មន្ត្រីរដ្ឋបាល', 'Administration'], ['HR Manager', 'ប្រធានធនធានមនុស្ស', 'Human Resources'],
-      ['Accountant', 'គណនេយ្យករ', 'Finance'], ['Project Manager', 'ប្រធានគម្រោង', 'Projects'], ['Site Engineer', 'វិស្វករការដ្ឋាន', 'Projects'],
-      ['Surveyor', 'អ្នកវាស់វែង', 'Projects'], ['Foreman', 'មេការ', 'Operations'], ['Excavator Operator', 'អ្នកបើកអេស្កាវ៉ាទ័រ', 'Equipment'],
-      ['Bulldozer Operator', 'អ្នកបើកប៊ុលដូហ្ស័រ', 'Equipment'], ['Grader Operator', 'អ្នកបើកម៉ាស៊ីនពង្រាប', 'Equipment'], ['Roller Operator', 'អ្នកបើករ៉ូឡូបង្ហាប់', 'Equipment'],
-      ['Paver Operator', 'អ្នកបើកម៉ាស៊ីនក្រាលកៅស៊ូ', 'Equipment'], ['Truck Driver', 'អ្នកបើកឡានដឹក', 'Transport'], ['Mechanic', 'ជាងម៉ាស៊ីន', 'Workshop'],
-      ['Storekeeper', 'អ្នកគ្រប់គ្រងឃ្លាំង', 'Operations'], ['Laborer', 'កម្មករ', 'Operations'],
-    ];
-    for (const p of positions) await db.exec('INSERT INTO positions (name_en, name_km, department) VALUES (:1,:2,:3)', p);
-  });
+  await tx((db) => seedReference(db));
 
   const pos = Object.fromEntries((await query('SELECT id, name_en FROM positions')).map((p) => [p.name_en, p.id]));
   const cat = Object.fromEntries((await query('SELECT id, code FROM expense_categories')).map((c) => [c.code, c.id]));
@@ -567,7 +526,7 @@ async function main() {
     for (const l of leaveRows) {
       await db.exec(`INSERT INTO leave_requests (id, leave_no, employee_id, leave_type, start_date, end_date, half_day, days, reason, status, decision_note, decided_by, decided_at, created_by, created_at)
         VALUES (:lid, :lno, :eid, :ltype, TO_DATE(:sd,'YYYY-MM-DD'), TO_DATE(:ed,'YYYY-MM-DD'), :hd, :ndays, :rsn, :stt, :dnote, :decid,
-                CASE WHEN :decid2 IS NULL THEN NULL ELSE LEAST(FROM_TZ(TO_TIMESTAMP(:sd2,'YYYY-MM-DD'),'+07:00') - INTERVAL '2' DAY, SYSTIMESTAMP - INTERVAL '1' HOUR) END, :crby,
+                CASE WHEN :decid2::text IS NULL THEN NULL ELSE LEAST(FROM_TZ(TO_TIMESTAMP(:sd2,'YYYY-MM-DD'),'+07:00') - INTERVAL '2' DAY, SYSTIMESTAMP - INTERVAL '1' HOUR) END, :crby,
                 LEAST(FROM_TZ(TO_TIMESTAMP(:sd3,'YYYY-MM-DD'),'+07:00') - INTERVAL '4' DAY, SYSTIMESTAMP - INTERVAL '2' HOUR))`,
       { lid: l.id, lno: `LV-${l.s.slice(0, 4)}-${pad(++n, 4)}`, eid: l.e, ltype: l.t, sd: l.s, ed: l.en, hd: l.h, ndays: l.days, rsn: l.r, stt: l.st, dnote: l.dn,
         decid: l.dec, decid2: l.dec, sd2: l.s, sd3: l.s, crby: l.by });
@@ -579,11 +538,9 @@ async function main() {
   await tx(async (db) => {
     await insertLeave(db);
     const ts = `FROM_TZ(TO_TIMESTAMP(:ci, 'YYYY-MM-DD HH24:MI'), '+07:00')`;
-    await db.raw.executeMany(`INSERT INTO attendance (employee_id, work_date, project_id, status, check_in, check_out, work_hours, is_late, is_early_leave, method, notes, recorded_by, leave_id)
+    await db.executeMany(`INSERT INTO attendance (employee_id, work_date, project_id, status, check_in, check_out, work_hours, is_late, is_early_leave, method, notes, recorded_by, leave_id)
       VALUES (:e, TO_DATE(:d,'YYYY-MM-DD'), :p, :s, ${ts}, FROM_TZ(TO_TIMESTAMP(:co, 'YYYY-MM-DD HH24:MI'), '+07:00'), :h, :l, :x, :m, :n, :u, :lid)`,
-    attRows.map(([e, d, p, s2, ci, co, h, l, x, m, n, u, lid = null]) => ({ e, d, p, s: s2, ci, co, h, l, x, m, n, u, lid })),
-    { bindDefs: { e: { type: oracledb.STRING, maxSize: 32 }, d: { type: oracledb.STRING, maxSize: 10 }, p: { type: oracledb.STRING, maxSize: 32 }, s: { type: oracledb.STRING, maxSize: 10 }, ci: { type: oracledb.STRING, maxSize: 16 },
-      co: { type: oracledb.STRING, maxSize: 16 }, h: { type: oracledb.NUMBER }, l: { type: oracledb.STRING, maxSize: 1 }, x: { type: oracledb.STRING, maxSize: 1 }, m: { type: oracledb.STRING, maxSize: 10 }, n: { type: oracledb.DB_TYPE_NVARCHAR, maxSize: 500 }, u: { type: oracledb.STRING, maxSize: 32 }, lid: { type: oracledb.STRING, maxSize: 32 } } });
+    attRows.map(([e, d, p, s2, ci, co, h, l, x, m, n, u, lid = null]) => ({ e, d, p, s: s2, ci, co, h, l, x, m, n, u, lid })));
     console.log(`  attendance: ${attRows.length}`);
     for (const o of otRows) {
       await db.exec(`INSERT INTO overtime_records (employee_id, project_id, work_date, start_time, end_time, hours, hourly_rate, multiplier, amount, currency, reason, status, approved_by, approved_at, created_by, created_at)
@@ -657,7 +614,8 @@ async function main() {
   await loadPermissions();
   const server = app.listen(0);
   const base = `http://127.0.0.1:${server.address().port}/api`;
-  const auth = (k) => ({ Authorization: `Bearer ${signToken(users[k])}`, 'Content-Type': 'application/json' });
+  const seedReq = { headers: { 'user-agent': 'rccms-seed' }, ip: '127.0.0.1' }; // keep the device claim consistent token↔request
+  const auth = (k) => ({ Authorization: `Bearer ${signToken(users[k], seedReq)}`, 'Content-Type': 'application/json', 'User-Agent': 'rccms-seed' });
   const call = async (k, method, url, body) => {
     const r = await fetch(base + url, { method, headers: auth(k), body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
@@ -676,7 +634,7 @@ async function main() {
   for (const m of payMonths) {
     for (const [d, k, amt, mon, reason] of loans.filter((l) => l[0].slice(0, 7) === m)) {
       const l = await call('chantha', 'POST', '/loans', { employee_id: emp[k].id, loan_date: d, principal: amt, currency: emp[k].cur, monthly_deduction: mon, reason });
-      await call('sreymom', 'POST', `/loans/${l.id}/approve`, {});
+      await call('dara', 'POST', `/loans/${l.id}/approve`, {}); // director approves (accountant who requested can't self-approve)
     }
     const period = await call('sophea', 'POST', '/payroll/periods', { period_month: m });
     // a few bonuses / deductions
@@ -688,8 +646,8 @@ async function main() {
     }
     await call('sophea', 'POST', `/payroll/periods/${period.id}/submit`);
     await call('chantha', 'POST', `/payroll/periods/${period.id}/account-review`);
-    await call('sreymom', 'POST', `/payroll/periods/${period.id}/approve`);
-    await call('sreymom', 'POST', `/payroll/periods/${period.id}/lock`);
+    await call('dara', 'POST', `/payroll/periods/${period.id}/approve`);
+    await call('dara', 'POST', `/payroll/periods/${period.id}/lock`);
     const [y, mo] = m.split('-').map(Number);
     const payDate = `${mo === 12 ? y + 1 : y}-${pad(mo === 12 ? 1 : mo + 1)}-05`;
     await call('chantha', 'POST', `/payroll/periods/${period.id}/pay`, { payment_date: payDate, payment_method: 'ABA' });
@@ -703,7 +661,7 @@ async function main() {
   // December: approved loan + a pending request; overtime pending; payroll not yet generated
   for (const [d, k, amt, mon, reason] of loans.filter((l) => l[0].slice(0, 7) === '2026-12')) {
     const l = await call('chantha', 'POST', '/loans', { employee_id: emp[k].id, loan_date: d, principal: amt, currency: emp[k].cur, monthly_deduction: mon, reason });
-    await call('sreymom', 'POST', `/loans/${l.id}/approve`, {});
+    await call('dara', 'POST', `/loans/${l.id}/approve`, {});
   }
   await fetch(`${base}/me/loan-request`, { method: 'POST', headers: auth('pov'), body: JSON.stringify({ principal: 150, monthly_deduction: 50, reason: 'Rice farm inputs for family' }) });
 
