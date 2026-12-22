@@ -2,7 +2,7 @@
 //  - Pages: network first, the cached app shell when offline.
 //  - Built files (/assets/…, hashed names) and brand images: cache first.
 //  - /api/… is never cached: salaries, documents and attendance must always be live.
-const VERSION = 'rccms-v4';
+const VERSION = 'rccms-v5';
 const SHELL = ['/', '/manifest.webmanifest', '/brand/icon-192.png', '/brand/icon-512.png', '/brand/mark.png', '/theme-init.js'];
 
 self.addEventListener('install', (e) => {
