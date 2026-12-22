@@ -3,14 +3,17 @@ import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   MapPin, CalendarCheck, ArrowRight, ShieldCheck, Hammer, Clock, Building2,
-  Route, Landmark, TrendingUp, Heart, Calculator, Quote, ChevronDown, Star, Users, Wrench,
+  Route, Landmark, TrendingUp, Heart, Calculator, ChevronDown, Users, Wrench,
   Truck, HardHat, Ruler, Phone, CheckCircle2, Award, MessageSquarePlus, HelpCircle, Play,
-  ShoppingCart, Newspaper, Settings, ArrowUpRight, Trophy, ChevronsRight, ChevronsLeft, Handshake,
+  ShoppingCart, Newspaper, Settings, ArrowUpRight, Trophy, ChevronsRight, ChevronsLeft, Handshake, QrCode, X,
 } from 'lucide-react';
+import { QRCodeSVG } from 'qrcode.react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, CountUp, cx } from '../../components/ui.jsx';
+import { useTilt } from '../../components/useTilt.js';
+import { buildKhqr } from '../../../shared/khqr.js';
 import { useFavorites } from '../../lib/portal.js';
 
 const money = (v) => (v == null ? null : '$' + Number(v).toLocaleString('en-US'));
@@ -33,7 +36,6 @@ export default function Showcase() {
   const services = useAsync(() => api.get('/portal/services'), []);
   const news = useAsync(() => api.get('/portal/news'), []);
   const partners = useAsync(() => api.get('/portal/partners'), []);
-  const testimonials = useAsync(() => api.get('/portal/testimonials'), []);
   const s = stats.data || {};
   const allProjects = projects.data || [];
 
@@ -80,7 +82,7 @@ export default function Showcase() {
       )}
       <NewsSection km={km} T={T} data={news.data || []} loading={news.loading} />
       <Estimator km={km} T={T} />
-      <DarkBand km={km} T={T} testimonials={testimonials.data || []} partners={partners.data || []} />
+      <DarkBand T={T} partners={partners.data || []} />
       <Faq km={km} T={T} />
       <CtaBanner km={km} T={T} />
     </div>
@@ -123,6 +125,71 @@ function Marked({ title, sub, action, children, id, center }) {
 /* Yellow pill action link used in section headers */
 function PillLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-neutral-900 shadow-sm transition hover:bg-amber-300">{children}<ArrowRight className="size-3.5" /></Link>;
+}
+
+/* ---------------------------------------------------------------- pay-via-QR button + modal */
+function PayQrButton({ km, T }) {
+  const { company } = useAuth();
+  const [open, setOpen] = useState(false);
+  const Tr = (en, k) => (km ? k : en);
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(true)}
+        className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-400/10 px-5 py-3 text-sm font-bold text-amber-300 backdrop-blur-sm transition hover:bg-amber-400/20">
+        <QrCode className="size-4" />{Tr('Pay via QR', 'បង់ប្រាក់តាម QR')}
+      </button>
+      <AnimatePresence>{open && <PayQrModal company={company} T={T || Tr} onClose={() => setOpen(false)} />}</AnimatePresence>
+    </>
+  );
+}
+
+function PayQrModal({ company, T, onClose }) {
+  const [cur, setCur] = useState(company?.default_currency === 'KHR' ? 'KHR' : 'USD');
+  const [amt, setAmt] = useState('');
+  const bakong = company?.company_bakong;
+  const name = company?.company_name_en || company?.company_name_km || 'Company';
+  let qr = null;
+  try { if (bakong) qr = buildKhqr({ bakongId: bakong, name, amount: amt ? Number(amt) : undefined, currency: cur, purpose: 'Payment' }); } catch { qr = null; }
+  return (
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
+      className="fixed inset-0 z-[70] grid place-items-center bg-neutral-950/60 p-4 backdrop-blur-sm">
+      <motion.div initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16 }} onClick={(e) => e.stopPropagation()}
+        className="w-full max-w-sm overflow-hidden rounded-3xl bg-white shadow-2xl">
+        <div className="flex items-center justify-between bg-gradient-to-r from-neutral-900 to-black px-5 py-3 text-white">
+          <div className="flex items-center gap-2 font-extrabold"><QrCode className="size-5 text-amber-400" />{T('Pay via QR', 'បង់ប្រាក់តាម QR')}</div>
+          <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg text-white/70 transition hover:bg-white/10"><X className="size-4" /></button>
+        </div>
+        <div className="p-5">
+          <div className="mb-4 flex gap-2">
+            <div className="flex rounded-xl bg-slate-100 p-1">
+              {['USD', 'KHR'].map((c) => (
+                <button key={c} type="button" onClick={() => setCur(c)} className={cx('rounded-lg px-3 py-1.5 text-xs font-bold transition', cur === c ? 'bg-neutral-900 text-amber-400' : 'text-slate-500')}>{c}</button>
+              ))}
+            </div>
+            <input type="number" min="0" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder={T('Amount (optional)', 'ចំនួន (ស្រេចចិត្ត)')}
+              className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/25" />
+          </div>
+          {qr ? (
+            <div className="mx-auto w-[260px] overflow-hidden rounded-2xl ring-1 ring-slate-200">
+              <div className="relative flex h-11 items-center justify-center bg-[#E1232E]">
+                <span className="text-lg font-black tracking-wider text-white">KHQR</span>
+                <span className="absolute -bottom-3 right-0 size-6 bg-[#E1232E] [clip-path:polygon(100%_0,0_0,100%_100%)]" />
+              </div>
+              <div className="px-5 pb-2 pt-4">
+                <div className="truncate text-sm text-slate-600">{name}</div>
+                <div className="text-xl font-extrabold text-slate-900">{amt ? `${Number(amt).toLocaleString('en-US')} ${cur}` : T('Any amount', 'ចំនួនតាមបំណង')}</div>
+              </div>
+              <div className="border-t border-dashed border-slate-300" />
+              <div className="grid place-items-center p-5"><QRCodeSVG value={qr} size={190} level="M" marginSize={0} /></div>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-amber-50 p-4 text-center text-sm font-semibold text-amber-700">{T('Payment QR is not set up yet.', 'មិនទាន់កំណត់ QR បង់ប្រាក់នៅឡើយ។')}</div>
+          )}
+          <p className="mt-4 text-center text-xs text-slate-400">{T('Scan with any Cambodian bank app to pay.', 'ស្កេនដោយកម្មវិធីធនាគារណាមួយ ដើម្បីបង់ប្រាក់។')}</p>
+        </div>
+      </motion.div>
+    </motion.div>
+  );
 }
 
 /* ---------------------------------------------------------------- hero (full-bleed, dark + angular yellow) */
@@ -179,6 +246,7 @@ function HeroCarousel({ km, T }) {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to="/services" className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-neutral-900 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300"><ShoppingCart className="size-4" />{T('Browse services', 'ចូលមើលសេវា')}</Link>
             <Link to="/projects" className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/10"><Play className="size-4" />{T('See our work', 'មើលស្នាដៃ')}</Link>
+            <PayQrButton km={km} T={T} />
           </div>
           <div className="mt-7 grid grid-cols-2 gap-2.5">
             {[
@@ -203,6 +271,32 @@ function HeroCarousel({ km, T }) {
 }
 
 /* ---------------------------------------------------------------- services (admin-managed) */
+function ServiceCard({ svc, Icon, km }) {
+  const t = useTilt({ max: 12, scale: 1.04 });
+  const title = km ? (svc.name_km || svc.name_en) : (svc.name_en || svc.name_km);
+  const sub = km ? (svc.name_en || '') : (svc.name_km || '');
+  return (
+    <Link to="/services" ref={t.outer} onPointerMove={t.onPointerMove} onPointerLeave={t.onPointerLeave}
+      className="group relative block overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:border-amber-300 hover:shadow-2xl [perspective:800px]">
+      <div ref={t.inner} className="relative transition-transform duration-200 ease-out [transform-style:preserve-3d] will-change-transform">
+        <div className="relative mb-3 aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-amber-50 to-amber-100 [transform:translateZ(30px)]">
+          {svc.image_url
+            ? <img src={svc.image_url} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+            : <div className="grid h-full place-items-center text-amber-500"><Icon className="size-10" /></div>}
+        </div>
+        <div className="flex items-end justify-between gap-2 px-1 pb-1 [transform:translateZ(45px)]">
+          <div className="min-w-0">
+            <div className="truncate text-sm font-bold leading-tight text-navy-900">{title}</div>
+            {sub && <div className="truncate text-[11px] text-slate-400">{sub}</div>}
+          </div>
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400 text-neutral-900 shadow-md shadow-amber-500/30 transition group-hover:bg-amber-500"><ArrowRight className="size-4" /></span>
+        </div>
+        <span ref={t.glareRef} className="pointer-events-none absolute inset-0 rounded-xl opacity-0 transition-opacity duration-200" />
+      </div>
+    </Link>
+  );
+}
+
 function ServicesGrid({ km, T, data, loading }) {
   const items = (data || []).slice(0, 6);
   if (!loading && items.length === 0) return null;
@@ -211,27 +305,7 @@ function ServicesGrid({ km, T, data, loading }) {
       {loading ? <Loading rows={2} /> : (
         <>
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
-            {items.map((svc, idx) => {
-              const Icon = SVC_ICONS[idx % SVC_ICONS.length];
-              const title = km ? (svc.name_km || svc.name_en) : (svc.name_en || svc.name_km);
-              const sub = km ? (svc.name_en || '') : (svc.name_km || '');
-              return (
-                <Link to="/services" key={svc.id} className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-1.5 hover:border-amber-300 hover:shadow-xl">
-                  <div className="relative mb-3 aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-amber-50 to-amber-100">
-                    {svc.image_url
-                      ? <img src={svc.image_url} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
-                      : <div className="grid h-full place-items-center text-amber-500"><Icon className="size-10" /></div>}
-                  </div>
-                  <div className="flex items-end justify-between gap-2 px-1 pb-1">
-                    <div className="min-w-0">
-                      <div className="truncate text-sm font-bold leading-tight text-navy-900">{title}</div>
-                      {sub && <div className="truncate text-[11px] text-slate-400">{sub}</div>}
-                    </div>
-                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400 text-neutral-900 shadow-md shadow-amber-500/30 transition group-hover:bg-amber-500 group-hover:translate-x-0.5"><ArrowRight className="size-4" /></span>
-                  </div>
-                </Link>
-              );
-            })}
+            {items.map((svc, idx) => <ServiceCard key={svc.id} svc={svc} Icon={SVC_ICONS[idx % SVC_ICONS.length]} km={km} />)}
           </div>
           <div className="mt-6 flex justify-center"><PillLink to="/services">{T('See all services', 'មើលសេវាទាំងអស់')}</PillLink></div>
         </>
@@ -316,56 +390,23 @@ export function NewsCard({ n, idx, km, T }) {
   );
 }
 
-/* ---------------------------------------------------------------- dark band: testimonials + partners */
-function DarkBand({ km, T, testimonials, partners }) {
-  const data = testimonials.length ? testimonials : [];
-  const [i, setI] = useState(0);
-  useEffect(() => { setI(0); }, [data.length]);
-  useEffect(() => { if (data.length < 2) return; const id = setInterval(() => setI((x) => (x + 1) % data.length), 6000); return () => clearInterval(id); }, [data.length]);
-  const t = data[i];
+/* ---------------------------------------------------------------- dark band: trusted partners */
+function DarkBand({ T, partners }) {
+  if (!partners.length) return null;
   return (
     <section className="relative overflow-hidden rounded-3xl bg-neutral-950 p-7 text-white shadow-2xl ring-1 ring-white/10 sm:p-10">
       <div className="pointer-events-none absolute -left-20 -top-20 size-72 -rotate-12 bg-amber-400/10 blur-2xl" />
       <div className="road-stripe absolute inset-x-0 bottom-0 h-1.5 opacity-70" />
       <div className="relative">
-        <div className="flex items-center gap-2"><span className="text-xl font-black italic text-amber-400">//</span><h2 className="text-xl font-black uppercase tracking-tight sm:text-2xl">{T('What clients say', 'អតិថិជននិយាយអ្វី')}</h2></div>
-        {t ? (
-          <div className="mt-6 grid gap-6 lg:grid-cols-[1.4fr_1fr] lg:items-center">
-            <AnimatePresence mode="wait">
-              <motion.div key={i} initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -12 }} transition={{ duration: 0.3 }}>
-                <Quote className="size-9 text-amber-400" />
-                <p className="mt-3 text-lg font-semibold leading-relaxed text-neutral-100">“{km ? (t.quote_km || t.quote_en) : (t.quote_en || t.quote_km)}”</p>
-                <div className="mt-5 flex items-center gap-3">
-                  {t.photo_url ? <img src={t.photo_url} alt="" className="size-12 rounded-full object-cover ring-2 ring-amber-400" /> : <span className="grid size-12 place-items-center rounded-full bg-amber-400 text-lg font-black text-neutral-900">{(t.author || '?').slice(0, 1)}</span>}
-                  <div>
-                    <div className="font-extrabold">{t.author}</div>
-                    <div className="text-xs font-semibold text-neutral-400">{km ? (t.role_km || t.role_en) : (t.role_en || t.role_km)}</div>
-                    <div className="mt-0.5 flex gap-0.5">{Array.from({ length: t.rating || 5 }).map((_, k) => <Star key={k} className="size-3.5 fill-amber-400 text-amber-400" />)}</div>
-                  </div>
-                </div>
-              </motion.div>
-            </AnimatePresence>
-            {data.length > 1 && <div className="flex gap-1.5 lg:hidden">{data.map((_, k) => <button key={k} type="button" onClick={() => setI(k)} aria-label={`review ${k + 1}`} className={cx('h-1.5 rounded-full transition-all', k === i ? 'w-6 bg-amber-400' : 'w-1.5 bg-white/25')} />)}</div>}
-            <div className="hidden flex-col gap-2 lg:flex">
-              {data.map((d, k) => (
-                <button key={d.id} type="button" onClick={() => setI(k)} className={cx('rounded-xl px-4 py-2.5 text-left text-sm font-semibold transition', k === i ? 'bg-amber-400 text-neutral-900' : 'bg-white/5 text-neutral-300 hover:bg-white/10')}>{d.author}</button>
-              ))}
+        <div className="flex items-center gap-2"><span className="text-xl font-black italic text-amber-400">//</span><h2 className="text-xl font-black uppercase tracking-tight sm:text-2xl">{T('Trusted partners', 'ដៃគូដែលយើងទុកចិត្ត')}</h2></div>
+        <p className="mt-2 max-w-md text-sm text-neutral-400">{T('We work with the best brands and suppliers in the industry.', 'យើងសហការជាមួយម៉ាក និងអ្នកផ្គត់ផ្គង់ល្អបំផុតក្នុងវិស័យនេះ។')}</p>
+        <div className="mt-6 flex flex-wrap items-center gap-3">
+          {partners.map((pr) => (
+            <div key={pr.id} className="flex h-14 min-w-28 items-center justify-center gap-2 rounded-xl bg-white/5 px-5 font-black tracking-wide text-neutral-200 ring-1 ring-white/10 transition hover:bg-white/10 hover:ring-amber-400/40">
+              {pr.logo_url ? <img src={pr.logo_url} alt={pr.name} className="h-8 object-contain" /> : pr.name}
             </div>
-          </div>
-        ) : null}
-
-        {partners.length > 0 && (
-          <div className="mt-9 border-t border-white/10 pt-6">
-            <div className="mb-4 text-xs font-bold uppercase tracking-widest text-neutral-400">{T('Our partners', 'ដៃគូរបស់យើង')}</div>
-            <div className="flex flex-wrap items-center gap-3">
-              {partners.map((pr) => (
-                <div key={pr.id} className="flex h-12 min-w-24 items-center justify-center gap-2 rounded-xl bg-white/5 px-4 font-black tracking-wide text-neutral-200 ring-1 ring-white/10">
-                  {pr.logo_url ? <img src={pr.logo_url} alt={pr.name} className="h-7 object-contain" /> : pr.name}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
+          ))}
+        </div>
       </div>
     </section>
   );
