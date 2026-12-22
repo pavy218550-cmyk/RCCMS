@@ -20,7 +20,6 @@ import LangSwitch from './LangSwitch.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import PasswordField, { isStrongPassword } from './PasswordField.jsx';
 import { newVersionAvailable } from '../lib/version.js';
-import InstallButton from './InstallButton.jsx';
 
 export const NAV = [
   { group: 'main', items: [
@@ -495,7 +494,6 @@ export default function Layout() {
           <button className="rounded-lg p-1 lg:hidden" onClick={() => setOpen(true)} aria-label="Open menu"><img src="/brand/mark.png" alt="RCCMS" className="h-9 w-auto" /></button>
           <GlobalSearch />
           <div className="ml-auto flex items-center gap-1.5 sm:gap-3">
-            <InstallButton />
             <LangSwitch />
             <ThemeToggle />
             <div className="hidden sm:block">

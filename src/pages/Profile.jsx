@@ -16,6 +16,7 @@ import { buildKhqr, BAKONG_ID } from '../../shared/khqr.js';
 import PasswordField, { isStrongPassword } from '../components/PasswordField.jsx';
 import LangSwitch from '../components/LangSwitch.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import InstallButton from '../components/InstallButton.jsx';
 import { FlipCard, useCardPrinter } from '../components/EmployeeCard.jsx';
 import { useAsync } from '../components/ui.jsx';
 import SecurityPhoto from '../components/SecurityPhoto.jsx';
@@ -322,6 +323,10 @@ export default function Profile() {
               <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-2 text-sm font-semibold text-slate-700"><Palette className="size-4 text-slate-400" />{km ? 'ផ្ទៃភ្លឺ / ងងឹត' : 'Light / dark'}</span>
                 <ThemeToggle />
+              </div>
+              <div className="border-t border-slate-100 pt-3">
+                <p className="mb-2 text-xs text-slate-500">{km ? 'ដំឡើង RCCMS ជាកម្មវិធីលើទូរស័ព្ទ ឬកុំព្យូទ័រ — បើកលឿន និងមានរូបតំណាងផ្ទាល់ខ្លួន។' : 'Install RCCMS as an app on your phone or computer — faster, with its own icon.'}</p>
+                <InstallButton full className="w-full justify-center" />
               </div>
             </div>
           </Section>

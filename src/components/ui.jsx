@@ -4,6 +4,7 @@ import { AnimatePresence, motion, animate, useInView } from 'framer-motion';
 import { AlertTriangle, CheckCircle2, Info, Loader2, X, XCircle, Inbox, SearchX, ArrowLeft } from 'lucide-react';
 import { useEnum, useI18n } from '../lib/i18n.jsx';
 import { initials } from '../lib/format.js';
+import { apiUrl } from '../lib/api.js';
 import { useTilt } from './useTilt.js';
 
 export const cx = (...a) => a.filter(Boolean).join(' ');
@@ -86,7 +87,12 @@ export function Badge({ children, tone, status, className, dot = true }) {
 const AV_COLORS = ['bg-gradient-to-br from-navy-600 to-navy-900 !text-brand', 'bg-gradient-to-br from-amber-300 to-brand !text-navy-900', 'bg-gradient-to-br from-slate-500 to-navy-700 !text-white'];
 export function Avatar({ name = '', src, size = 36, className }) {
   const c = AV_COLORS[(name.charCodeAt(0) || 0) % AV_COLORS.length];
-  if (src) return <img src={src} alt="" style={{ width: size, height: size }} className={cx('rounded-full object-cover ring-2 ring-white', className)} />;
+  // Resolve a server-relative photo to the API origin (SPA and API are on different hosts),
+  // and fall back to initials if the image ever fails to load — never a blank/broken avatar.
+  const url = src && typeof src === 'string' && src.startsWith('/api/') ? apiUrl(src) : src;
+  const [broken, setBroken] = useState(false);
+  useEffect(() => { setBroken(false); }, [url]);
+  if (url && !broken) return <img src={url} alt="" onError={() => setBroken(true)} style={{ width: size, height: size }} className={cx('shrink-0 rounded-full object-cover ring-2 ring-white', className)} />;
   return (
     <div style={{ width: size, height: size, fontSize: size * 0.36 }} className={cx('grid shrink-0 place-items-center rounded-full font-bold text-white ring-2 ring-white', c, className)}>
       {initials(name)}
