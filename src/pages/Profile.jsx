@@ -240,7 +240,7 @@ export default function Profile() {
             {user.hasAvatar && <Button variant="glass" icon={Trash2} onClick={() => setRemoveAsk(true)}>{km ? 'លុបរូប' : 'Remove photo'}</Button>}
           </div>
         </div>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={pick} />
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
         <input ref={camRef} type="file" accept="image/*" capture="user" hidden onChange={pick} />
       </motion.div>
 
