@@ -11,7 +11,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { api } from '../lib/api.js';
 import { cx, Avatar } from './ui.jsx';
-import { useFavorites, useQuote, useOpenStatus } from '../lib/portal.js';
+import { useFavorites, useQuote } from '../lib/portal.js';
 import { useNotifications, ensureNotifyPermission } from '../lib/notifier.jsx';
 import InstallButton from './InstallButton.jsx';
 import LangSwitch from './LangSwitch.jsx';
@@ -131,9 +131,9 @@ function NotifyBell({ km, navigate }) {
   return (
     <div className="relative">
       <button type="button" onClick={toggle} title={km ? 'ការជូនដំណឹង' : 'Notifications'} aria-label={km ? 'ការជូនដំណឹង' : 'Notifications'}
-        className="relative grid size-9 place-items-center rounded-xl text-slate-500 transition hover:bg-slate-100">
+        className="relative grid size-9 place-items-center rounded-xl text-slate-300 transition hover:bg-white/10 hover:text-white">
         <Bell className={cx('size-[18px]', unread > 0 && 'origin-top animate-[wiggle_1s_ease-in-out_2]')} />
-        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">{unread > 9 ? '9+' : unread}</span>}
+        {unread > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-neutral-900">{unread > 9 ? '9+' : unread}</span>}
       </button>
       <AnimatePresence>
         {open && (<>
@@ -164,13 +164,12 @@ function NotifyBell({ km, navigate }) {
   );
 }
 
-function IconBtn({ icon: Icon, badge, label, onClick, tone = 'slate' }) {
-  const tones = { slate: 'text-slate-500 hover:bg-slate-100', rose: 'text-rose-500 hover:bg-rose-50', amber: 'text-amber-600 hover:bg-amber-50' };
+function IconBtn({ icon: Icon, badge, label, onClick, className }) {
   return (
     <button type="button" onClick={onClick} title={label} aria-label={label}
-      className={cx('relative grid size-9 place-items-center rounded-xl transition', tones[tone])}>
+      className={cx('relative grid size-9 place-items-center rounded-xl text-slate-300 transition hover:bg-white/10 hover:text-white', className)}>
       <Icon className="size-[18px]" />
-      {badge > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-white">{badge > 9 ? '9+' : badge}</span>}
+      {badge > 0 && <span className="absolute -right-0.5 -top-0.5 grid min-w-[18px] place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white ring-2 ring-neutral-900">{badge > 9 ? '9+' : badge}</span>}
     </button>
   );
 }
@@ -178,8 +177,11 @@ function IconBtn({ icon: Icon, badge, label, onClick, tone = 'slate' }) {
 function TopBar({ user, company, logout, km, label, unread, fav, quote, openSearch, navigate }) {
   const [open, setOpen] = useState(null);
   const { pathname } = useLocation();
-  const status = useOpenStatus(company);
   const close = () => setOpen(null);
+  const name = (km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS';
+  const tagline = company?.company_tagline || 'Build Better • Connect Stronger';
+  const NAV_ACTIVE = 'bg-gradient-to-b from-amber-300 to-amber-500 text-neutral-900 shadow-[0_6px_14px_-4px_rgba(245,177,0,.6)]';
+  const NAV_IDLE = 'text-slate-200 hover:bg-white/10 hover:text-white';
 
   const Item = ({ i }) => {
     if (i.children) {
@@ -187,14 +189,14 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
       return (
         <div className="relative">
           <button type="button" onClick={() => setOpen(open === i.en ? null : i.en)}
-            className={cx('flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition xl:px-3', active ? 'bg-amber-400 text-neutral-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
+            className={cx('flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition xl:px-3', active ? NAV_ACTIVE : NAV_IDLE)}>
             <i.icon className="size-4 shrink-0" />{label(i)}<ChevronDown className={cx('size-3.5 transition', open === i.en && 'rotate-180')} />
           </button>
           <AnimatePresence>
             {open === i.en && (<>
               <div className="fixed inset-0 z-10" onClick={close} />
               <motion.div initial={{ opacity: 0, y: -6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -6 }}
-                className="absolute left-0 z-20 mt-2 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
+                className="absolute left-0 z-20 mt-3 w-60 overflow-hidden rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl">
                 {i.children.map((c) => (
                   <button key={c.to} type="button" onClick={() => { close(); navigate(c.to); }}
                     className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold text-slate-700 hover:bg-amber-50">
@@ -209,7 +211,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
     }
     return (
       <NavLink to={i.to} className={({ isActive }) => cx('relative flex items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 py-2 text-sm font-semibold transition xl:px-3',
-        isActive ? 'bg-amber-400 text-neutral-900 shadow-sm' : 'text-slate-600 hover:bg-slate-100')}>
+        isActive ? NAV_ACTIVE : NAV_IDLE)}>
         <i.icon className="size-4 shrink-0" />{label(i)}
         {i.badge && unread > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-rose-500 px-1 text-[10px] font-extrabold text-white">{unread > 9 ? '9+' : unread}</span>}
       </NavLink>
@@ -217,27 +219,34 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-3 sm:px-4">
-        <NavLink to="/home" className="flex min-w-0 shrink items-center gap-2.5">
-          <img src={company?.company_logo || '/brand/mark.png'} alt="RCCMS" className="h-11 w-12 shrink-0 object-contain drop-shadow-sm" />
+    <header className="sticky top-0 z-40 px-2 pt-2 sm:px-3 sm:pt-3">
+      <div className="relative mx-auto flex h-[4.1rem] max-w-7xl items-center gap-2 rounded-[1.5rem] border border-amber-400/30 bg-gradient-to-b from-neutral-800 via-neutral-900 to-black px-2 shadow-[0_18px_44px_-18px_rgba(0,0,0,.75)] ring-1 ring-black/50 sm:gap-3 sm:px-3">
+        {/* glossy top sheen + inner edge so the bar reads as a raised 3D panel */}
+        <span aria-hidden className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/60 to-transparent" />
+        <span aria-hidden className="pointer-events-none absolute inset-0 rounded-[1.5rem] ring-1 ring-inset ring-white/5" />
+
+        <NavLink to="/home" className="group relative flex min-w-0 shrink items-center gap-2.5 rounded-2xl border border-amber-400/25 bg-black/30 py-1.5 pl-1.5 pr-1 transition hover:border-amber-400/50 sm:pr-3">
+          <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-xl bg-gradient-to-br from-neutral-900 to-black ring-1 ring-amber-400/40">
+            <img src={company?.company_logo || '/brand/mark.png'} alt="" className="size-9 object-contain" />
+          </span>
           <div className="hidden min-w-0 leading-tight sm:block">
-            <div className="max-w-[150px] truncate text-sm font-extrabold text-navy-800 xl:max-w-[220px]">{(km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS'}</div>
-            <span className={cx('hidden items-center gap-1 whitespace-nowrap text-[11px] font-bold xl:inline-flex', status.open ? 'text-emerald-600' : 'text-slate-400')}>
-              <span className={cx('size-1.5 rounded-full', status.open ? 'animate-pulse bg-emerald-500' : 'bg-slate-300')} />
-              {status.open ? (km ? 'បើកឥឡូវ' : 'Open now') : (km ? 'បិទ' : 'Closed')} · {status.start}–{status.end}
-            </span>
+            <div className="max-w-[160px] truncate text-sm font-extrabold text-white xl:max-w-[220px]">{name}</div>
+            <div className="whitespace-nowrap text-[10px] font-semibold italic text-amber-400">{tagline}</div>
           </div>
         </NavLink>
 
-        <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1">{NAV.map((i) => <Item key={i.en} i={i} />)}</nav>
+        <nav className="relative hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1">{NAV.map((i) => <Item key={i.en} i={i} />)}</nav>
 
-        <div className="ml-auto flex shrink-0 items-center gap-0.5">
-          <IconBtn icon={Search} label={km ? 'ស្វែងរក' : 'Search'} onClick={openSearch} />
+        <div className="relative ml-auto flex shrink-0 items-center gap-0.5">
+          <button type="button" onClick={openSearch} title={km ? 'ស្វែងរក' : 'Search'}
+            className="hidden items-center gap-2 rounded-full border border-white/10 bg-black/40 py-2 pl-3 pr-10 text-xs font-semibold text-slate-400 transition hover:border-amber-400/40 hover:text-slate-200 xl:flex">
+            <Search className="size-4" />{km ? 'ស្វែងរក...' : 'Search...'}
+          </button>
+          <IconBtn icon={Search} label={km ? 'ស្វែងរក' : 'Search'} onClick={openSearch} className="xl:hidden" />
           <NotifyBell km={km} navigate={navigate} />
           <AppsMenu km={km} navigate={navigate} quoteCount={quote.count} savedCount={fav.count} unread={unread} />
-          <div className="mx-1 hidden h-6 w-px bg-slate-200 lg:block" />
-          <LangSwitch className="hidden bg-white shadow-sm ring-1 ring-slate-200 lg:flex" />
+          <div className="mx-1 hidden h-6 w-px bg-white/10 lg:block" />
+          <LangSwitch dark className="hidden lg:flex" />
           <MeMenu user={user} logout={logout} km={km} navigate={navigate} />
         </div>
       </div>
@@ -290,10 +299,10 @@ function MeMenu({ user, logout, km, navigate }) {
   const [open, setOpen] = useState(false);
   return (
     <div className="relative">
-      <button type="button" onClick={() => setOpen((m) => !m)} className="flex items-center gap-2 rounded-full bg-slate-100 py-1.5 pl-1.5 pr-2.5 text-sm font-bold text-navy-800 hover:bg-slate-200">
-        <Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="!ring-0" />
+      <button type="button" onClick={() => setOpen((m) => !m)} className="flex items-center gap-2 rounded-full border border-amber-400/30 bg-gradient-to-b from-amber-300 to-amber-500 py-1.5 pl-1.5 pr-2.5 text-sm font-bold text-neutral-900 shadow-[0_6px_14px_-4px_rgba(245,177,0,.6)] transition hover:from-amber-200 hover:to-amber-400">
+        <Avatar name={user?.name || 'C'} src={user?.photo} size={28} className="!ring-neutral-900/10" />
         <span className="hidden max-w-24 truncate sm:block">{user?.name || (km ? 'អតិថិជន' : 'Customer')}</span>
-        <ChevronDown className={cx('size-4 text-slate-400 transition', open && 'rotate-180')} />
+        <ChevronDown className={cx('size-4 text-neutral-900/60 transition', open && 'rotate-180')} />
       </button>
       <AnimatePresence>
         {open && (<>

@@ -5,7 +5,7 @@ import {
   MapPin, CalendarCheck, ArrowRight, ArrowLeft, Sparkles, ShieldCheck, Hammer, Clock, Building2,
   Route, Landmark, TrendingUp, Heart, Calculator, Quote, ChevronDown, Star, Users, Wrench,
   Truck, HardHat, Ruler, Phone, CheckCircle2, Award, MessageSquarePlus, HelpCircle, Play,
-  ShoppingCart, Newspaper, Settings, ArrowUpRight, Flame, Trophy, ChevronsRight, ChevronsLeft,
+  ShoppingCart, Newspaper, Settings, ArrowUpRight, Flame, Trophy, ChevronsRight, ChevronsLeft, Handshake,
 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
@@ -52,19 +52,19 @@ export default function Showcase() {
       <div>
         <HeroCarousel km={km} T={T} projects={allProjects} featured={featured.data || []} loading={projects.loading} />
 
-        {/* Achievements card — one elevated white panel straddling the hero's bottom edge (SC "ស្នាដៃ") */}
-        <section className="relative z-20 mx-1 -mt-9 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-xl shadow-neutral-900/10 sm:-mt-11 lg:mx-5">
-          <div className="flex items-center gap-2 border-b border-slate-100 bg-gradient-to-r from-amber-50 to-white px-5 py-2.5">
-            <Trophy className="size-4 text-amber-500" />
-            <span className="text-xs font-extrabold uppercase tracking-wide text-navy-900">{T('Our track record', 'ស្នាដៃរបស់យើង')}</span>
-          </div>
-          <div className="grid grid-cols-2 divide-slate-100 sm:grid-cols-4 sm:divide-x">
-            {statCards.map((c) => (
-              <div key={c.label} className="flex items-center gap-3 border-t border-slate-100 p-4 sm:border-t-0">
-                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-neutral-950 text-amber-400 shadow-md shadow-neutral-900/20"><c.icon className="size-5" /></span>
+        {/* Achievements bar — a glossy black + gold pill straddling the hero's bottom edge (SC design) */}
+        <section className="relative z-20 mx-1 -mt-9 overflow-hidden rounded-[1.75rem] border border-amber-400/25 bg-gradient-to-b from-neutral-800 via-neutral-900 to-black shadow-[0_22px_55px_-22px_rgba(0,0,0,.75)] ring-1 ring-black/50 sm:-mt-11 lg:mx-5">
+          <span aria-hidden className="pointer-events-none absolute inset-x-16 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/50 to-transparent" />
+          <div className="grid grid-cols-2 sm:grid-cols-4">
+            {statCards.map((c, idx) => (
+              <div key={c.label} className={cx('flex items-center gap-3 p-4 sm:p-5',
+                idx % 2 === 1 && 'border-l border-white/10',
+                idx >= 2 && 'border-t border-white/10 sm:border-t-0',
+                idx > 0 && 'sm:border-l sm:border-white/10')}>
+                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-amber-300 to-amber-500 text-neutral-900 shadow-[0_8px_18px_-6px_rgba(245,177,0,.6)]"><c.icon className="size-5" /></span>
                 <div className="min-w-0">
-                  <div className="text-2xl font-black leading-none text-navy-900">{stats.loading ? '—' : <>{c.prefix || ''}{c.compact ? compact(c.value) : <CountUp value={c.value ?? 0} />}{c.suffix || ''}</>}</div>
-                  <div className="mt-1 truncate text-xs font-semibold text-slate-500">{c.label}</div>
+                  <div className="text-2xl font-black leading-none text-white">{stats.loading ? '—' : <>{c.prefix || ''}{c.compact ? compact(c.value) : <CountUp value={c.value ?? 0} />}{c.suffix || ''}</>}</div>
+                  <div className="mt-1 truncate text-xs font-semibold text-slate-300">{c.label}</div>
                 </div>
               </div>
             ))}
@@ -207,10 +207,21 @@ function HeroCarousel({ km, T, projects, featured, loading }) {
           <Link to="/services" className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-neutral-900 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300"><ShoppingCart className="size-4" />{T('Browse services', 'ចូលមើលសេវា')}</Link>
           <Link to="/projects" className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/10"><Play className="size-4" />{T('See our work', 'មើលស្នាដៃ')}</Link>
         </div>
-        <div className="mt-7 flex flex-wrap gap-5 text-xs font-semibold text-neutral-300">
-          <span className="inline-flex items-center gap-1.5"><ShieldCheck className="size-4 text-amber-400" />{T('Safe & certified', 'មានសុវត្ថិភាព')}</span>
-          <span className="inline-flex items-center gap-1.5"><HardHat className="size-4 text-amber-400" />{T('24/7 support', 'ជំនួយ 24/7')}</span>
-          <span className="inline-flex items-center gap-1.5"><Truck className="size-4 text-amber-400" />{T('Fast delivery', 'ដឹកជញ្ជូនលឿន')}</span>
+        <div className="mt-7 grid grid-cols-2 gap-2.5">
+          {[
+            { icon: ShieldCheck, en: 'Safety First', sen: 'Work Safely', km: 'សុវត្ថិភាព', skm: 'ការពារសុវត្ថិភាព' },
+            { icon: Award, en: 'High Quality', sen: 'Top Standard', km: 'គុណភាពខ្ពស់', skm: 'ស្តង់ដារលំដាប់' },
+            { icon: Clock, en: 'On Time', sen: 'Always On Time', km: 'ទាន់ពេល', skm: 'គ្រប់ពេលវេលា' },
+            { icon: Handshake, en: 'Trusted Partner', sen: 'Grow Together', km: 'ដៃគូទុកចិត្ត', skm: 'រីកចម្រើនជាមួយគ្នា' },
+          ].map((f) => (
+            <div key={f.en} className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 backdrop-blur-sm">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-400"><f.icon className="size-[18px]" /></span>
+              <div className="min-w-0 leading-tight">
+                <div className="truncate text-[13px] font-bold text-white">{T(f.en, f.km)}</div>
+                <div className="truncate text-[10px] text-neutral-400">{T(f.sen, f.skm)}</div>
+              </div>
+            </div>
+          ))}
         </div>
         {title && (
           <Link to="/projects" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-neutral-200 ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/15">
