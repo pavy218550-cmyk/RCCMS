@@ -1,19 +1,17 @@
-import { useEffect, useMemo, useState, lazy, Suspense } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  MapPin, CalendarCheck, ArrowRight, ArrowLeft, Sparkles, ShieldCheck, Hammer, Clock, Building2,
+  MapPin, CalendarCheck, ArrowRight, ShieldCheck, Hammer, Clock, Building2,
   Route, Landmark, TrendingUp, Heart, Calculator, Quote, ChevronDown, Star, Users, Wrench,
   Truck, HardHat, Ruler, Phone, CheckCircle2, Award, MessageSquarePlus, HelpCircle, Play,
-  ShoppingCart, Newspaper, Settings, ArrowUpRight, Flame, Trophy, ChevronsRight, ChevronsLeft, Handshake,
+  ShoppingCart, Newspaper, Settings, ArrowUpRight, Trophy, ChevronsRight, ChevronsLeft, Handshake,
 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, CountUp, cx } from '../../components/ui.jsx';
 import { useFavorites } from '../../lib/portal.js';
-
-const Excavator3D = lazy(() => import('../../components/Excavator3D.jsx'));
 
 const money = (v) => (v == null ? null : '$' + Number(v).toLocaleString('en-US'));
 const compact = (v) => {
@@ -27,7 +25,6 @@ const SVC_ICONS = [Route, Truck, HardHat, Ruler, Settings, Hammer, Wrench, Build
 
 export default function Showcase() {
   const { lang } = useI18n();
-  const { company } = useAuth();
   const km = lang === 'km';
   const T = (en, k) => (km ? k : en);
   const stats = useAsync(() => api.get('/portal/stats'), []);
@@ -72,7 +69,6 @@ export default function Showcase() {
         </section>
       </div>
 
-      <Machine3D km={km} T={T} accent={company?.brand_color || '#f5b100'} />
       <ServicesGrid km={km} T={T} data={services.data || []} loading={services.loading} />
       <AboutHome km={km} T={T} stats={s} />
       <RecentProjects km={km} T={T} projects={allProjects} loading={projects.loading} />
@@ -88,35 +84,6 @@ export default function Showcase() {
       <Faq km={km} T={T} />
       <CtaBanner km={km} T={T} />
     </div>
-  );
-}
-
-/* Interactive 3D excavator — a wow-factor showpiece the visitor can spin with the mouse/finger. */
-function Machine3D({ km, T, accent }) {
-  return (
-    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-neutral-950 via-[#101828] to-neutral-900 text-white shadow-2xl ring-1 ring-white/10">
-      <div className="pointer-events-none absolute inset-0 opacity-30" style={{ backgroundImage: 'radial-gradient(circle at 20% 10%, rgba(245,177,0,.35), transparent 45%), radial-gradient(circle at 85% 90%, rgba(245,177,0,.18), transparent 50%)' }} />
-      {/* subtle grid floor */}
-      <div className="pointer-events-none absolute inset-0 opacity-[0.12]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,.4) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.4) 1px, transparent 1px)', backgroundSize: '34px 34px', maskImage: 'linear-gradient(to bottom, transparent, black 40%)' }} />
-      <div className="relative grid items-center gap-2 p-6 sm:p-8 lg:grid-cols-[1fr_1.1fr]">
-        <div className="max-w-md">
-          <div className="mb-3 inline-flex items-center gap-2 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/30">
-            <Sparkles className="size-3.5" />{T('3D · interactive', 'ត្រីមាត្រ · អន្តរកម្ម')}
-          </div>
-          <h2 className="text-2xl font-black leading-tight sm:text-3xl">{T('Our machinery, in ', 'គ្រឿងចក្ររបស់យើង ')}<span className="text-amber-400">{T('3D', 'បែប 3D')}</span></h2>
-          <p className="mt-3 text-sm text-neutral-300">{T('Drag to spin the excavator and see it from every angle — the same quality equipment we bring to your site.', 'អូសដើម្បីបង្វិលម៉ាស៊ីនជីក មើលបានគ្រប់ទិស — ជាគ្រឿងចក្រគុណភាពដូចយើងនាំទៅកាន់ការងាររបស់អ្នក។')}</p>
-          <div className="mt-4 inline-flex items-center gap-2 rounded-lg bg-white/5 px-3 py-1.5 text-xs font-semibold text-neutral-300 ring-1 ring-white/10">
-            <ArrowLeft className="size-3.5 text-amber-400" /><ArrowRight className="size-3.5 text-amber-400" />{T('Drag to rotate', 'អូសដើម្បីបង្វិល')}
-          </div>
-        </div>
-        <div className="relative min-h-[300px]">
-          <Suspense fallback={<div className="grid h-[320px] place-items-center text-xs font-semibold text-white/40">3D…</div>}>
-            <Excavator3D accent={accent} height={340} className="relative" />
-          </Suspense>
-        </div>
-      </div>
-      <div className="road-stripe absolute inset-x-0 bottom-0 h-1.5 opacity-80" />
-    </section>
   );
 }
 
@@ -158,86 +125,52 @@ function PillLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-neutral-900 shadow-sm transition hover:bg-amber-300">{children}<ArrowRight className="size-3.5" /></Link>;
 }
 
-/* ---------------------------------------------------------------- hero (dark + angular yellow) */
-function HeroCarousel({ km, T, projects, featured, loading }) {
-  const slides = useMemo(() => {
-    const withPhoto = (projects || []).filter((p) => p.photo_url).slice(0, 5);
-    const base = withPhoto.length ? withPhoto : (projects || []).slice(0, 3);
-    return base.length ? base : [null];
-  }, [projects]);
-  const [i, setI] = useState(0);
-  useEffect(() => { setI(0); }, [slides.length]);
-  useEffect(() => {
-    if (slides.length < 2) return;
-    const id = setInterval(() => setI((x) => (x + 1) % slides.length), 5000);
-    return () => clearInterval(id);
-  }, [slides.length]);
-  const p = slides[i];
-  const go = (d) => setI((x) => (x + d + slides.length) % slides.length);
-
-  const title = p ? (km ? (p.name_km || p.name) : p.name) : null;
+/* ---------------------------------------------------------------- hero (full-bleed, dark + angular yellow) */
+const HERO_IMG = '/img/hero-road.png';
+function HeroCarousel({ km, T }) {
   return (
-    <section className="relative min-h-[420px] overflow-hidden rounded-3xl bg-neutral-950 text-white shadow-2xl ring-1 ring-white/10 sm:min-h-[460px]">
-      {/* big photo on the right with an angular yellow diagonal divider */}
-      <div className="absolute inset-y-0 right-0 z-0 w-full lg:w-[62%]">
-        {/* yellow diagonal band behind the photo */}
-        <div className="absolute inset-0 hidden bg-amber-400 lg:block" style={{ clipPath: 'polygon(14% 0, 100% 0, 100% 100%, 0% 100%)' }} />
-        <div className="absolute inset-0 overflow-hidden" style={{ clipPath: 'polygon(17% 0, 100% 0, 100% 100%, 3% 100%)' }}>
-          <AnimatePresence mode="wait">
-            {p?.photo_url ? (
-              <motion.img key={i} src={p.photo_url} alt="" initial={{ opacity: 0, scale: 1.05 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.6 }} className="h-full w-full object-cover" />
-            ) : <div className={cx('h-full w-full bg-gradient-to-br', COVERS[i % COVERS.length])} />}
-          </AnimatePresence>
-          {/* fade the left edge into black so text stays readable */}
-          <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/55 to-transparent lg:via-neutral-950/15" />
-        </div>
+    <section className="relative left-1/2 w-screen -translate-x-1/2 overflow-hidden bg-neutral-950 text-white">
+      {/* full-width background photo */}
+      <div className="absolute inset-0 z-0">
+        <img src={HERO_IMG} alt="" className="h-full w-full object-cover object-center" />
+        <div className="absolute inset-0 bg-gradient-to-r from-neutral-950 via-neutral-950/80 to-neutral-950/25 lg:via-neutral-950/60 lg:to-transparent" />
+        <div className="absolute inset-0 bg-gradient-to-t from-neutral-950/85 via-transparent to-neutral-950/30" />
       </div>
+      {/* yellow edge accent */}
+      <div className="absolute inset-y-0 left-0 z-10 w-1.5 bg-gradient-to-b from-amber-300 to-amber-500" />
 
       {/* trophy badge */}
       <div className="absolute right-5 top-5 z-30 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-neutral-900 shadow-lg"><Trophy className="size-3.5" />{T('Top-rated builder', 'ជីកល្អជាងគេ')}</div>
-
       <div className="road-stripe absolute inset-x-0 bottom-0 z-20 h-1.5 opacity-80" />
 
       {/* content */}
-      <div className="relative z-20 max-w-xl px-7 py-9 sm:px-10 sm:py-12 lg:w-[48%] lg:py-16">
-        <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/30"><Hammer className="size-3.5" />{T('Equipment & infrastructure services', 'ក្រុមឧបករណ៍ និងសេវាកម្មវិស័យ')}</div>
-        <h1 className="text-3xl font-black leading-tight sm:text-[2.7rem]">{T('Road construction — ', 'ផ្លូវសាងសង់ ')}<span className="text-amber-400">{T('quality & trust', 'គុណភាព និងទំនុកចិត្ត')}</span></h1>
-        <p className="mt-4 max-w-md text-sm text-neutral-300 sm:text-base">{T('Trusted machinery and skilled crews delivering quality infrastructure on time, for your projects.', 'គ្រឿងចក្រ និងក្រុមជំនាញ ផ្ដល់ហេដ្ឋារចនាសម្ព័ន្ធគុណភាព ទាន់ពេល សម្រាប់គម្រោងរបស់អ្នក។')}</p>
-        <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/services" className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-neutral-900 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300"><ShoppingCart className="size-4" />{T('Browse services', 'ចូលមើលសេវា')}</Link>
-          <Link to="/projects" className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/10"><Play className="size-4" />{T('See our work', 'មើលស្នាដៃ')}</Link>
-        </div>
-        <div className="mt-7 grid grid-cols-2 gap-2.5">
-          {[
-            { icon: ShieldCheck, en: 'Safety First', sen: 'Work Safely', km: 'សុវត្ថិភាព', skm: 'ការពារសុវត្ថិភាព' },
-            { icon: Award, en: 'High Quality', sen: 'Top Standard', km: 'គុណភាពខ្ពស់', skm: 'ស្តង់ដារលំដាប់' },
-            { icon: Clock, en: 'On Time', sen: 'Always On Time', km: 'ទាន់ពេល', skm: 'គ្រប់ពេលវេលា' },
-            { icon: Handshake, en: 'Trusted Partner', sen: 'Grow Together', km: 'ដៃគូទុកចិត្ត', skm: 'រីកចម្រើនជាមួយគ្នា' },
-          ].map((f) => (
-            <div key={f.en} className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 backdrop-blur-sm">
-              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-400"><f.icon className="size-[18px]" /></span>
-              <div className="min-w-0 leading-tight">
-                <div className="truncate text-[13px] font-bold text-white">{T(f.en, f.km)}</div>
-                <div className="truncate text-[10px] text-neutral-400">{T(f.sen, f.skm)}</div>
+      <div className="relative z-20 mx-auto flex min-h-[440px] max-w-7xl flex-col justify-center px-5 py-14 sm:px-8 lg:min-h-[520px] lg:py-20">
+        <div className="max-w-xl">
+          <div className="mb-4 inline-flex items-center gap-2 rounded-full bg-amber-400/15 px-3 py-1 text-xs font-bold text-amber-300 ring-1 ring-amber-400/30"><Hammer className="size-3.5" />{T('Equipment & infrastructure services', 'ក្រុមឧបករណ៍ និងសេវាកម្មវិស័យ')}</div>
+          <h1 className="text-3xl font-black leading-tight drop-shadow-lg sm:text-[2.9rem]">{T('Road construction — ', 'ផ្លូវសាងសង់ ')}<span className="text-amber-400">{T('quality & trust', 'គុណភាព និងទំនុកចិត្ត')}</span></h1>
+          <p className="mt-4 max-w-md text-sm text-neutral-200 sm:text-base">{T('Trusted machinery and skilled crews delivering quality infrastructure on time, for your projects.', 'គ្រឿងចក្រ និងក្រុមជំនាញ ផ្ដល់ហេដ្ឋារចនាសម្ព័ន្ធគុណភាព ទាន់ពេល សម្រាប់គម្រោងរបស់អ្នក។')}</p>
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Link to="/services" className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-neutral-900 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300"><ShoppingCart className="size-4" />{T('Browse services', 'ចូលមើលសេវា')}</Link>
+            <Link to="/projects" className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/10"><Play className="size-4" />{T('See our work', 'មើលស្នាដៃ')}</Link>
+          </div>
+          <div className="mt-7 grid grid-cols-2 gap-2.5">
+            {[
+              { icon: ShieldCheck, en: 'Safety First', sen: 'Work Safely', km: 'សុវត្ថិភាព', skm: 'ការពារសុវត្ថិភាព' },
+              { icon: Award, en: 'High Quality', sen: 'Top Standard', km: 'គុណភាពខ្ពស់', skm: 'ស្តង់ដារលំដាប់' },
+              { icon: Clock, en: 'On Time', sen: 'Always On Time', km: 'ទាន់ពេល', skm: 'គ្រប់ពេលវេលា' },
+              { icon: Handshake, en: 'Trusted Partner', sen: 'Grow Together', km: 'ដៃគូទុកចិត្ត', skm: 'រីកចម្រើនជាមួយគ្នា' },
+            ].map((f) => (
+              <div key={f.en} className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-black/40 px-3 py-2 backdrop-blur-sm">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-400"><f.icon className="size-[18px]" /></span>
+                <div className="min-w-0 leading-tight">
+                  <div className="truncate text-[13px] font-bold text-white">{T(f.en, f.km)}</div>
+                  <div className="truncate text-[10px] text-neutral-300">{T(f.sen, f.skm)}</div>
+                </div>
               </div>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
-        {title && (
-          <Link to="/projects" className="mt-6 inline-flex items-center gap-2 rounded-xl bg-white/10 px-3 py-2 text-xs font-semibold text-neutral-200 ring-1 ring-white/15 backdrop-blur-sm transition hover:bg-white/15">
-            <Flame className="size-3.5 text-amber-400" /><span className="max-w-[40vw] truncate">{title}</span>{(p.province || p.location) && <span className="text-neutral-400">· {p.province || p.location}</span>}
-          </Link>
-        )}
       </div>
-
-      {/* carousel controls */}
-      {slides.length > 1 && (
-        <div className="absolute bottom-5 right-5 z-30 flex items-center gap-2">
-          <div className="mr-1 hidden gap-1.5 sm:flex">{slides.map((_, k) => <button key={k} type="button" onClick={() => setI(k)} aria-label={`slide ${k + 1}`} className={cx('h-2 rounded-full transition-all', k === i ? 'w-6 bg-amber-400' : 'w-2 bg-white/40 hover:bg-white/70')} />)}</div>
-          <button type="button" onClick={() => go(-1)} aria-label="prev" className="grid size-9 place-items-center rounded-full bg-white/90 text-neutral-900 shadow-lg hover:bg-amber-300"><ArrowLeft className="size-4" /></button>
-          <button type="button" onClick={() => go(1)} aria-label="next" className="grid size-9 place-items-center rounded-full bg-white/90 text-neutral-900 shadow-lg hover:bg-amber-300"><ArrowRight className="size-4" /></button>
-        </div>
-      )}
     </section>
   );
 }

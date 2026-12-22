@@ -34,7 +34,6 @@
     "react-router-dom": "^7.18.7",
     "recharts": "latest",
     "tesseract.js": "^7.0.0",
-    "three": "^0.172.0",
     "vite": "latest",
     "xlsx": "^0.18.5"
   },

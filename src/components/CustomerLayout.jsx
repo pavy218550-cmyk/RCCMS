@@ -80,11 +80,11 @@ export default function CustomerLayout() {
   const refreshUnread = () => api.get('/portal/threads').then((t) => setUnread((t || []).reduce((n, x) => n + (Number(x.unread) || 0), 0))).catch(() => {});
 
   return (
-    <div className="relative flex min-h-screen flex-col bg-[#fffdf5] text-slate-800">
+    <div className="relative flex min-h-screen flex-col overflow-x-clip bg-[#fffdf5] text-slate-800">
       <PageDecor />
       <ScrollProgress />
       <TopBar {...{ user, company, logout, km, label, unread, fav, quote, openSearch: () => setSearch(true), navigate }} />
-      <main className="relative z-10 mx-auto w-full max-w-6xl flex-1 px-4 pb-24 pt-6 md:pb-12">
+      <main className="relative z-10 mx-auto w-full max-w-7xl flex-1 px-4 pb-24 pt-5 md:pb-12">
         <AnimatePresence mode="wait">
           <motion.div key={loc.pathname} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
             <Outlet context={{ refreshUnread }} />
