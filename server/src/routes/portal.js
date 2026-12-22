@@ -176,12 +176,13 @@ r.post('/threads/:id/messages', msgUpload.single('file'), ah(async (req, res) =>
 
   if (req.file) {
     const mime = sniffMime(req.file.buffer) || req.file.mimetype || 'application/octet-stream';
+    const isAudio = req.body.voice === '1' || (req.file.mimetype || '').startsWith('audio/');
     const okImage = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(mime);
-    kind = okImage ? 'IMAGE' : 'FILE';
+    kind = isAudio ? 'VOICE' : okImage ? 'IMAGE' : 'FILE';
     row.k = kind;
     row.tok = crypto.randomBytes(24).toString('base64url');
-    row.name = (req.file.originalname || 'file').slice(0, 260);
-    row.mime = mime;
+    row.name = (req.file.originalname || (isAudio ? 'voice.webm' : 'file')).slice(0, 260);
+    row.mime = isAudio ? (req.file.mimetype || 'audio/webm') : mime;
     row.size = req.file.size;
     row.data = { val: req.file.buffer, type: oracledb.BLOB };
   } else if (hasLoc) {
@@ -200,7 +201,7 @@ r.post('/threads/:id/messages', msgUpload.single('file'), ah(async (req, res) =>
         k: row.k, tok: row.tok, nm: row.name, mm: row.mime, sz: row.size, dt: row.data, lt: row.lat, lg: row.lng });
     await db.exec(`UPDATE portal_threads SET last_at = SYSTIMESTAMP,
                      ${mine ? 'unread_staff = unread_staff + 1' : 'unread_cust = unread_cust + 1'} WHERE id = :id`, { id: t.id });
-    const preview = body || (kind === 'IMAGE' ? '📷 Photo' : kind === 'FILE' ? `📎 ${row.name}` : kind === 'LOCATION' ? '📍 Location' : '');
+    const preview = body || (kind === 'IMAGE' ? '📷 Photo' : kind === 'VOICE' ? '🎤 Voice message' : kind === 'FILE' ? `📎 ${row.name}` : kind === 'LOCATION' ? '📍 Location' : '');
     if (mine) await notify(db, { role: 'ADMIN', title: 'Customer replied', message: `${req.user.name || req.user.email}: ${preview.slice(0, 80)}`, link: '/portal' });
     else await notify(db, { userId: t.customer_id, title: 'Reply from the company', message: preview.slice(0, 120), link: '/inbox' });
   });

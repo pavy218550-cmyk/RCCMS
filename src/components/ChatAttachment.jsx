@@ -1,10 +1,20 @@
-// Renders a portal-chat message attachment: an image, a downloadable file, or a shared location (map).
-import { Download, FileText, MapPin, ExternalLink } from 'lucide-react';
+// Renders a portal-chat message attachment: an image, a voice clip, a downloadable file, or a shared location (map).
+import { Download, FileText, MapPin, ExternalLink, Mic } from 'lucide-react';
 import { cx } from './ui.jsx';
 
 export const fmtSize = (n) => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
 
 export default function ChatAttachment({ m, mine, T }) {
+  if (m.kind === 'VOICE' && m.attach_url) {
+    return (
+      <div className={cx('flex items-center gap-2.5 rounded-xl px-2.5 py-2', mine ? 'bg-white/10' : 'bg-slate-50 ring-1 ring-slate-200')}>
+        <span className={cx('grid size-9 shrink-0 place-items-center rounded-full', mine ? 'bg-white/20 text-white' : 'bg-blue-100 text-blue-600')}><Mic className="size-[18px]" /></span>
+        <audio controls preload="metadata" src={m.attach_url} className="h-9 w-48 max-w-[55vw]">
+          <a href={m.attach_url}>{T('Voice message', 'សារសំឡេង')}</a>
+        </audio>
+      </div>
+    );
+  }
   if (m.kind === 'IMAGE' && m.attach_url) {
     return (
       <a href={m.attach_url} target="_blank" rel="noreferrer" className="block overflow-hidden rounded-xl ring-1 ring-black/5">

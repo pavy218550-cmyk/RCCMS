@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useOutletContext } from 'react-router-dom';
-import { MessagesSquare, Send, ChevronLeft, Plus, Building2, CircleCheck, Phone, Headset, Paperclip, ImagePlus, MapPin } from 'lucide-react';
+import { MessagesSquare, Send, ChevronLeft, Plus, Building2, CircleCheck, Phone, Headset, Paperclip, ImagePlus, MapPin, Mic, Trash2 } from 'lucide-react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, Modal, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
@@ -104,6 +104,9 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
   const endRef = useRef(null);
   const fileRef = useRef(null);
   const imgRef = useRef(null);
+  const [rec, setRec] = useState(null); // active recording: { mr, stream, cancelled }
+  const [elapsed, setElapsed] = useState(0);
+  const recTimer = useRef(null);
 
   const load = async () => {
     try { const r = await api.get(`/portal/threads/${id}`); setState({ loading: false, thread: r.thread, messages: r.messages, booking: r.booking }); }
@@ -132,6 +135,39 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
     if (text.trim()) { fd.append('body', text.trim()); setText(''); }
     postForm(fd);
   };
+  const startRec = async () => {
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      toast.error(T('Voice recording is not supported here', 'ការថតសំឡេងមិនគាំទ្រនៅទីនេះ')); return;
+    }
+    let stream;
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch { toast.error(T('Microphone permission denied', 'គ្មានការអនុញ្ញាតមីក្រូហ្វូន')); return; }
+    const mr = new MediaRecorder(stream);
+    const chunks = [];
+    const st = { mr, stream, cancelled: false };
+    mr.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    mr.onstop = () => {
+      stream.getTracks().forEach((tk) => tk.stop());
+      clearInterval(recTimer.current);
+      setRec(null); setElapsed(0);
+      if (st.cancelled || !chunks.length) return;
+      const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' });
+      if (blob.size < 1200) { toast.error(T('Too short', 'ខ្លីពេក')); return; }
+      const ext = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';
+      const fd = new FormData();
+      fd.append('file', new File([blob], `voice-${Date.now()}.${ext}`, { type: blob.type }));
+      fd.append('voice', '1');
+      if (text.trim()) { fd.append('body', text.trim()); setText(''); }
+      postForm(fd);
+    };
+    mr.start();
+    setRec(st); setElapsed(0);
+    recTimer.current = setInterval(() => setElapsed((s) => { if (s >= 120) { st.mr.stop(); return s; } return s + 1; }), 1000);
+  };
+  const stopRec = (keep) => { if (!rec) return; rec.cancelled = !keep; rec.mr.stop(); };
+  useEffect(() => () => { if (rec) { rec.cancelled = true; try { rec.mr.stop(); } catch { /* done */ } } clearInterval(recTimer.current); }, [rec]);
+  const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+
   const shareLocation = () => {
     if (!navigator.geolocation) { toast.error(T('Location is not supported here', 'មិនស្គាល់ទីតាំងនៅទីនេះ')); return; }
     setBusy(true);
@@ -196,6 +232,17 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
       {closed ? (
         <div className="flex items-center justify-center gap-2 border-t border-slate-100 px-4 py-3 text-sm text-slate-400"><CircleCheck className="size-4" />{T('This negotiation is closed.', 'ការចរចានេះត្រូវបានបិទ។')}</div>
       ) : (
+        rec ? (
+          <div className="flex items-center gap-3 border-t border-slate-100 bg-white p-3">
+            <button type="button" onClick={() => stopRec(false)} title={T('Cancel', 'បោះបង់')}
+              className="grid size-10 shrink-0 place-items-center rounded-full text-rose-500 transition hover:bg-rose-50"><Trash2 className="size-5" /></button>
+            <div className="flex flex-1 items-center gap-2 text-sm font-bold text-rose-500">
+              <span className="size-2.5 animate-pulse rounded-full bg-rose-500" />{T('Recording', 'កំពុងថតសំឡេង')} · {mmss(elapsed)}
+            </div>
+            <button type="button" onClick={() => stopRec(true)} disabled={busy} title={T('Send', 'ផ្ញើ')}
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700 disabled:opacity-50"><Send className="size-5" /></button>
+          </div>
+        ) : (
         <div className="flex items-end gap-1 border-t border-slate-100 bg-white p-3">
           <input ref={imgRef} type="file" accept="image/*" hidden onChange={onPick} />
           <input ref={fileRef} type="file" hidden onChange={onPick} />
@@ -205,6 +252,8 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
             className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><Paperclip className="size-5" /></button>
           <button type="button" onClick={shareLocation} disabled={busy} title={T('Share location', 'ចែករំលែកទីតាំង')}
             className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><MapPin className="size-5" /></button>
+          <button type="button" onClick={startRec} disabled={busy} title={T('Record a voice message', 'ថតសារសំឡេង')}
+            className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><Mic className="size-5" /></button>
           <Textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={T('Write a message…', 'សរសេរសារ…')}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
             className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl" maxLength={2000} />
@@ -213,6 +262,7 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
             <Send className="size-5" />
           </button>
         </div>
+        )
       )}
     </div>
   );

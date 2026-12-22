@@ -43,7 +43,7 @@ r.get('/msg-file/:token', ah(async (req, res) => {
   const a = await one('SELECT kind, attach_name, attach_mime, attach_data FROM portal_messages WHERE attach_token = :t', { t: req.params.token });
   if (!a || !a.attach_data) return res.status(404).end();
   const name = a.attach_name || 'file';
-  const disp = a.kind === 'IMAGE' ? 'inline' : 'attachment';
+  const disp = (a.kind === 'IMAGE' || a.kind === 'VOICE') ? 'inline' : 'attachment';
   res.set({
     'Content-Type': a.attach_mime || 'application/octet-stream',
     'Content-Disposition': `${disp}; filename*=UTF-8''${encodeURIComponent(name)}`,
