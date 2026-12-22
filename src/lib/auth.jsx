@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, getToken, setToken, setUnauthorizedHandler } from './api.js';
 import { useI18n, useEnum } from './i18n.jsx';
 import { newVersionAvailable } from './version.js';
+import { applyBranding } from './branding.js';
 
 const AuthCtx = createContext(null);
 
@@ -22,6 +23,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => { load(); }, [load]);
+  // Apply the super admin's chosen logo colour / dark colour / animations app-wide whenever settings load.
+  useEffect(() => { applyBranding(state.company); }, [state.company]);
   // Signed out by the server (expired, password changed elsewhere, token used from another device…): the login page says why.
   useEffect(() => setUnauthorizedHandler((why) => { if (why) sessionStorage.setItem('rccms.kicked', why); setToken(null); setState((s) => ({ ...s, user: null })); }), []);
 

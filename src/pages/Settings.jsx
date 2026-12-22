@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
-import { Settings as SettingsIcon, Building2, Clock, Banknote, ArrowLeftRight, Briefcase, Save, Plus, Tags } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Settings as SettingsIcon, Building2, Clock, Banknote, ArrowLeftRight, Briefcase, Save, Plus, Tags, Palette, Upload, RotateCcw, Sparkles } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { date, dateTime, todayKH } from '../lib/format.js';
+import { applyBranding, DEFAULT_ACCENT, DEFAULT_DARK } from '../lib/branding.js';
 import { SimpleTable } from '../components/DataTable.jsx';
 import { TypeManager } from '../components/CustomerWidgets.jsx';
-import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Tabs, Textarea, useAsync, useToast } from '../components/ui.jsx';
+import { Button, Card, ErrorBox, Field, Input, Loading, PageHeader, Select, Tabs, Textarea, cx, useAsync, useToast } from '../components/ui.jsx';
 
 const GROUPS = {
   company: { icon: Building2, en: 'Company', km: 'ក្រុមហ៊ុន', keys: [
@@ -26,7 +27,7 @@ const GROUPS = {
 };
 
 export default function SettingsPage() {
-  const { can, reload: reloadAuth } = useAuth();
+  const { can, user, reload: reloadAuth } = useAuth();
   const { lang } = useI18n();
   const km = lang === 'km';
   const toast = useToast();
@@ -50,9 +51,11 @@ export default function SettingsPage() {
     <>
       <PageHeader icon={SettingsIcon} title={km ? 'ការកំណត់' : 'Settings'} subtitle={km ? 'ការកំណត់ក្រុមហ៊ុន ប្រាក់ខែ និងអត្រាប្តូរប្រាក់' : 'Company, working time, payroll rules and exchange rates. Every change is audited.'} />
       <Tabs value={tab} onChange={setTab} tabs={[...Object.entries(GROUPS).map(([k, g]) => ({ value: k, label: km ? g.km : g.en, icon: g.icon })),
-        { value: 'rates', label: km ? 'អត្រាប្តូរប្រាក់' : 'Exchange rates', icon: ArrowLeftRight }, { value: 'positions', label: km ? 'តួនាទី' : 'Positions', icon: Briefcase }, { value: 'types', label: km ? 'ប្រភេទ និងចំណាត់ថ្នាក់' : 'Types & categories', icon: Tags }]} />
+        { value: 'rates', label: km ? 'អត្រាប្តូរប្រាក់' : 'Exchange rates', icon: ArrowLeftRight }, { value: 'positions', label: km ? 'តួនាទី' : 'Positions', icon: Briefcase }, { value: 'types', label: km ? 'ប្រភេទ និងចំណាត់ថ្នាក់' : 'Types & categories', icon: Tags },
+        ...(user?.role === 'SUPER_ADMIN' ? [{ value: 'appearance', label: km ? 'រូបរាង' : 'Appearance', icon: Palette }] : [])]} />
       {s.error && <ErrorBox error={s.error} />}
-      {tab === 'rates' ? <Rates /> : tab === 'positions' ? <Positions /> : tab === 'types' ? <TypesTab km={km} /> : s.loading && !s.data ? <Loading /> : (
+      {tab === 'appearance' ? <Appearance km={km} onSaved={() => { s.reload(); reloadAuth(); }} />
+        : tab === 'rates' ? <Rates /> : tab === 'positions' ? <Positions /> : tab === 'types' ? <TypesTab km={km} /> : s.loading && !s.data ? <Loading /> : (
         <Card>
           <div className="grid gap-4 md:grid-cols-2">
             {GROUPS[tab].keys.map(([k, l, type, opts]) => (
@@ -68,6 +71,110 @@ export default function SettingsPage() {
         </Card>
       )}
     </>
+  );
+}
+
+// Quick accent + dark colour pairs a super admin can apply in one tap.
+const PRESETS = [
+  ['#f5b100', '#141414'], ['#2563eb', '#0f172a'], ['#16a34a', '#0b2e1a'],
+  ['#e11d48', '#1f1115'], ['#9333ea', '#160f1f'], ['#0891b2', '#07222a'],
+];
+
+function ColorField({ label, value, onChange }) {
+  return (
+    <Field label={label}>
+      <div className="flex items-center gap-2">
+        <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-10 w-12 shrink-0 cursor-pointer rounded-lg border border-slate-200 bg-white p-1" />
+        <Input value={value} onChange={(e) => onChange(e.target.value)} className="font-mono" />
+      </div>
+    </Field>
+  );
+}
+
+// Super admin restyles the whole app — logo, colours, animations — with no code change.
+function Appearance({ km, onSaved }) {
+  const { company } = useAuth();
+  const toast = useToast();
+  const T = (en, k) => (km ? k : en);
+  const fileRef = useRef(null);
+  const companyRef = useRef(company);
+  companyRef.current = company;
+  const [accent, setAccent] = useState(company?.brand_color || DEFAULT_ACCENT);
+  const [dark, setDark] = useState(company?.nav_color || DEFAULT_DARK);
+  const [motion, setMotion] = useState(company?.ui_motion === 'off' ? 'off' : 'on');
+  const [logo, setLogo] = useState(company?.company_logo || null);
+  const [busy, setBusy] = useState(false);
+
+  // Live preview while editing; put the saved look back when leaving without saving.
+  useEffect(() => { applyBranding({ brand_color: accent, nav_color: dark, ui_motion: motion }); }, [accent, dark, motion]);
+  useEffect(() => () => applyBranding(companyRef.current), []);
+
+  const save = async () => {
+    setBusy(true);
+    try { await api.put('/settings', { brand_color: accent, nav_color: dark, ui_motion: motion }); toast.success(T('Appearance saved', 'បានរក្សាទុករូបរាង')); onSaved?.(); }
+    catch (e) { toast.error(e); } finally { setBusy(false); }
+  };
+  const reset = () => { setAccent(DEFAULT_ACCENT); setDark(DEFAULT_DARK); setMotion('on'); };
+  const uploadLogo = async (e) => {
+    const f = e.target.files?.[0]; e.target.value = '';
+    if (!f) return;
+    if (f.size > 2 * 1024 * 1024) { toast.error(T('Image too large (max 2 MB)', 'រូបធំពេក (អតិបរមា ២MB)')); return; }
+    setBusy(true);
+    try { const fd = new FormData(); fd.append('file', f); const r = await api.post('/settings/logo', fd); setLogo(r.company_logo); toast.success(T('Logo updated', 'បានប្ដូរ logo')); onSaved?.(); }
+    catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+  const removeLogo = async () => {
+    setBusy(true);
+    try { await api.del('/settings/logo'); setLogo(null); toast.success(T('Logo reset to default', 'បាន reset logo')); onSaved?.(); }
+    catch (err) { toast.error(err); } finally { setBusy(false); }
+  };
+
+  return (
+    <Card>
+      <div className="space-y-7">
+        <div>
+          <h3 className="mb-2 text-sm font-extrabold text-navy-800">{T('Logo', 'និមិត្តសញ្ញា (Logo)')}</h3>
+          <div className="flex items-center gap-4">
+            <div className="grid size-16 shrink-0 place-items-center rounded-2xl bg-navy-900 p-2">
+              <img src={logo || '/brand/mark.png'} alt="" className="max-h-full max-w-full object-contain" />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" hidden onChange={uploadLogo} />
+              <Button size="sm" icon={Upload} loading={busy} onClick={() => fileRef.current?.click()}>{T('Upload logo', 'ផ្ទុក logo')}</Button>
+              {logo && <Button size="sm" variant="outline" icon={RotateCcw} onClick={removeLogo}>{T('Use default', 'ប្រើលំនាំដើម')}</Button>}
+            </div>
+          </div>
+          <p className="mt-2 text-xs text-slate-400">{T('PNG, JPG, WebP or SVG (max 2 MB). A square logo on a transparent background looks best.', 'PNG, JPG, WebP ឬ SVG (អតិបរមា ២MB)។ រូបការេផ្ទៃថ្លា ស្អាតបំផុត។')}</p>
+        </div>
+
+        <div className="grid gap-5 sm:grid-cols-2">
+          <ColorField label={T('Accent colour', 'ពណ៌សំខាន់')} value={accent} onChange={setAccent} />
+          <ColorField label={T('Dark colour (sidebar & footer)', 'ពណ៌ខ្មៅ (sidebar និង footer)')} value={dark} onChange={setDark} />
+        </div>
+
+        <div>
+          <div className="mb-2 flex items-center gap-1.5 text-sm font-extrabold text-navy-800"><Sparkles className="size-4 text-amber-500" />{T('Quick themes', 'ឈុតពណ៌រហ័ស')}</div>
+          <div className="flex flex-wrap gap-2">
+            {PRESETS.map(([a, d]) => (
+              <button key={a} type="button" onClick={() => { setAccent(a); setDark(d); }}
+                className={cx('flex items-center gap-1 rounded-full border p-1 pr-2.5 transition hover:border-slate-300', accent.toLowerCase() === a ? 'border-navy-800 ring-2 ring-navy-800/15' : 'border-slate-200')}>
+                <span className="size-6 rounded-full ring-1 ring-black/5" style={{ background: a }} />
+                <span className="size-3.5 rounded-full ring-1 ring-black/5" style={{ background: d }} />
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <Field label={T('Animations', 'ចលនា (Animations)')} className="max-w-xs">
+          <Select value={motion} onChange={(e) => setMotion(e.target.value)} options={[{ value: 'on', label: T('On', 'បើក') }, { value: 'off', label: T('Off (calm, faster)', 'បិទ (ស្ងប់, លឿន)') }]} />
+        </Field>
+
+        <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
+          <Button variant="ghost" icon={RotateCcw} onClick={reset}>{T('Reset colours', 'ពណ៌ដើម')}</Button>
+          <Button icon={Save} loading={busy} onClick={save}>{T('Save', 'រក្សាទុក')}</Button>
+        </div>
+      </div>
+    </Card>
   );
 }
 

@@ -134,7 +134,7 @@ function Sidebar() {
     <>
       <aside className="nav-dark no-print fixed inset-y-0 left-0 z-40 hidden w-[260px] flex-col bg-gradient-to-b from-navy-800/95 via-navy-800/95 to-navy-900/95 text-slate-300 shadow-2xl backdrop-blur-xl lg:flex">
         <div className="flex items-center justify-between px-5 pb-4 pt-5">
-          <Logo company={company?.company_name_en} />
+          <Logo company={company?.company_name_en} logo={company?.company_logo} />
         </div>
         <div className="road-stripe mx-5 mb-3 h-[3px] rounded-full opacity-60" />
         <nav className="scroll-thin flex-1 overflow-y-auto px-3 pb-3">

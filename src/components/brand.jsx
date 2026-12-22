@@ -32,10 +32,10 @@ export function ExcavatorMark({ className, animated = false }) {
 }
 
 /** The company logo (excavator + RCCMS word mark) from /public/brand. */
-export function Logo({ dark = true, compact = false, company, className }) {
+export function Logo({ dark = true, compact = false, company, logo, className }) {
   return (
     <div className={cx('flex flex-col items-start gap-0.5', className)}>
-      <img src={compact ? '/brand/mark.png' : '/brand/logo-full.png'} alt="RCCMS" draggable="false"
+      <img src={logo || (compact ? '/brand/mark.png' : '/brand/logo-full.png')} alt="RCCMS" draggable="false"
         className={cx('w-auto select-none drop-shadow-[0_2px_6px_rgba(0,0,0,.25)]', compact ? 'h-9' : 'h-11')} />
       {!compact && (
         <div className={cx('max-w-[190px] truncate pl-1 text-[10px] font-semibold tracking-wide', dark ? 'text-slate-300' : 'text-slate-500')}>

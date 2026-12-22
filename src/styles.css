@@ -97,6 +97,13 @@ button:disabled { cursor: not-allowed; }
 @media (prefers-reduced-motion: reduce) {
   .gold-sweep::after, .gold-orb--a, .gold-orb--b { animation: none; }
 }
+/* Super admin "animations off" (Settings → Appearance): calms CSS motion app-wide. */
+html.no-anim *, html.no-anim *::before, html.no-anim *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
 .skeleton {
   background: linear-gradient(90deg, #eef1f6 0%, #f8fafc 40%, #eef1f6 80%);
   background-size: 800px 100%;

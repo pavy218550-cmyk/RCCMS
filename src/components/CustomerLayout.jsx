@@ -220,7 +220,7 @@ function TopBar({ user, company, logout, km, label, unread, fav, quote, openSear
     <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-3 sm:px-4">
         <NavLink to="/home" className="flex min-w-0 shrink items-center gap-2.5">
-          <img src="/brand/mark.png" alt="RCCMS" className="h-11 w-12 shrink-0 object-contain drop-shadow-sm" />
+          <img src={company?.company_logo || '/brand/mark.png'} alt="RCCMS" className="h-11 w-12 shrink-0 object-contain drop-shadow-sm" />
           <div className="hidden min-w-0 leading-tight sm:block">
             <div className="max-w-[150px] truncate text-sm font-extrabold text-navy-800 xl:max-w-[220px]">{(km ? company?.company_name_km : company?.company_name_en) || company?.company_name_en || 'RCCMS'}</div>
             <span className={cx('hidden items-center gap-1 whitespace-nowrap text-[11px] font-bold xl:inline-flex', status.open ? 'text-emerald-600' : 'text-slate-400')}>
@@ -493,7 +493,7 @@ function Footer({ company, km }) {
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <div className="flex items-center gap-2.5">
-            <img src="/brand/mark.png" alt="RCCMS" className="h-11 w-12 object-contain" />
+            <img src={company?.company_logo || '/brand/mark.png'} alt="RCCMS" className="h-11 w-12 object-contain" />
             <div className="text-lg font-extrabold text-white">{name}</div>
           </div>
           <p className="mt-3 max-w-md text-sm text-slate-400">{km ? 'ក្រុមហ៊ុនសាងសង់ផ្លូវ និងហេដ្ឋារចនាសម្ព័ន្ធ — គុណភាព ទាន់ពេល ក្នុងថវិកា។' : 'Road & infrastructure construction — quality work, on time and on budget.'}</p>

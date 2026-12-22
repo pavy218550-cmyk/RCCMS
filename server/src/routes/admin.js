@@ -1,8 +1,11 @@
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
+import crypto from 'node:crypto';
+import multer from 'multer';
 import { z } from 'zod';
-import { query, one, tx, exec } from '../db.js';
+import { query, one, tx, exec, oracledb } from '../db.js';
 import { trash } from '../lib/trash.js';
+import { sniffMime } from './documents.js';
 import { allow } from '../auth.js';
 import { MODULES, ALL_KEYS, SYSTEM_ROLES, defaultKeys, loadPermissions, can } from '../lib/permissions.js';
 import { features } from '../lib/features.js';
@@ -204,7 +207,8 @@ export const settings = Router();
 // Public-safe subset for every signed-in user (name, logo, currency, language).
 settings.get('/public', ah(async (req, res) => {
   const s = await getSettings();
-  const keys = ['company_name_en', 'company_name_km', 'company_logo', 'company_address', 'company_phone', 'company_email', 'public_url', 'default_currency', 'default_language', 'work_start', 'work_end'];
+  const keys = ['company_name_en', 'company_name_km', 'company_logo', 'company_address', 'company_phone', 'company_email', 'public_url', 'default_currency', 'default_language', 'work_start', 'work_end',
+    'brand_color', 'brand_color_dark', 'nav_color', 'ui_motion'];
   const rate = await one('SELECT usd_to_khr, rate_date FROM exchange_rates ORDER BY rate_date DESC, created_at DESC FETCH FIRST 1 ROWS ONLY');
   res.json({ ...Object.fromEntries(keys.map((k) => [k, s[k] ?? null])), exchange_rate: rate ? Number(rate.usd_to_khr) : 4100, rate_date: rate?.rate_date });
 }));
@@ -221,6 +225,40 @@ settings.put('/', allow('settings', 'edit'), ah(async (req, res) => {
                      WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES (x.k, x.v, :u)`, { k, v: String(v), u: req.user.id });
     }
     await audit(req, 'SETTINGS_UPDATE', 'company_settings', null, Object.fromEntries(Object.keys(d).map((k) => [k, old[k]])), d, db);
+  });
+  clearSettingsCache();
+  res.json({ ok: true });
+}));
+
+// ---------------- Brand logo upload (super admin changes the look, no code) ----------------
+const logoUpload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 2 * 1024 * 1024, files: 1 } });
+settings.post('/logo', allow('settings', 'edit'), logoUpload.single('file'), ah(async (req, res) => {
+  if (!req.file) throw bad('Choose an image');
+  const mime = sniffMime(req.file.buffer) || req.file.mimetype;
+  if (!['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml'].includes(mime) && !(req.file.mimetype === 'image/svg+xml')) {
+    throw bad('Use a PNG, JPG, WebP or SVG image');
+  }
+  const useMime = mime || req.file.mimetype;
+  const token = crypto.randomBytes(24).toString('base64url');
+  const url = `/api/public/brand-asset/${token}`;
+  await tx(async (db) => {
+    await db.exec(`MERGE INTO brand_assets a USING (SELECT 'logo' k FROM dual) x ON (a.asset_key = x.k)
+                   WHEN MATCHED THEN UPDATE SET token = :t, mime_type = :m, content = :c, updated_by = :u, updated_at = SYSTIMESTAMP
+                   WHEN NOT MATCHED THEN INSERT (asset_key, token, mime_type, content, updated_by) VALUES ('logo', :t, :m, :c, :u)`,
+    { t: token, m: useMime, c: { val: req.file.buffer, type: oracledb.BLOB }, u: req.user.id });
+    await db.exec(`MERGE INTO company_settings s USING (SELECT 'company_logo' k FROM dual) x ON (s.setting_key = x.k)
+                   WHEN MATCHED THEN UPDATE SET setting_value = :v, updated_by = :u, updated_at = SYSTIMESTAMP
+                   WHEN NOT MATCHED THEN INSERT (setting_key, setting_value, updated_by) VALUES ('company_logo', :v, :u)`, { v: url, u: req.user.id });
+    await audit(req, 'BRAND_LOGO_UPDATE', 'brand_assets', 'logo', null, { bytes: req.file.size, mime: useMime }, db);
+  });
+  clearSettingsCache();
+  res.json({ ok: true, company_logo: url });
+}));
+settings.delete('/logo', allow('settings', 'edit'), ah(async (req, res) => {
+  await tx(async (db) => {
+    await db.exec(`DELETE FROM brand_assets WHERE asset_key = 'logo'`);
+    await db.exec(`DELETE FROM company_settings WHERE setting_key = 'company_logo'`);
+    await audit(req, 'BRAND_LOGO_REMOVE', 'brand_assets', 'logo', null, null, db);
   });
   clearSettingsCache();
   res.json({ ok: true });

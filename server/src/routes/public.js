@@ -27,6 +27,15 @@ r.get('/emp-photo/:token', ah(async (req, res) => {
   res.send(a.content);
 }));
 
+// Brand logo uploaded by a super admin, by its random token (changes on every upload).
+r.get('/brand-asset/:token', ah(async (req, res) => {
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(req.params.token)) return res.status(404).end();
+  const a = await one('SELECT mime_type, content FROM brand_assets WHERE token = :t', { t: req.params.token });
+  if (!a) return res.status(404).end();
+  res.set({ 'Content-Type': a.mime_type, 'Cache-Control': 'public, max-age=86400', 'X-Content-Type-Options': 'nosniff' });
+  res.send(a.content);
+}));
+
 // Portal chat attachment (image or file) by its random token. Unguessable token gates access,
 // the same pattern as profile photos — only someone sent the link in a thread can see it.
 r.get('/msg-file/:token', ah(async (req, res) => {
