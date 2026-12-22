@@ -71,7 +71,21 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
 }));
-app.use(cors({ origin: process.env.APP_URL || 'http://localhost:5173', credentials: false }));
+// CORS: allow the configured front-end(s) in APP_URL (comma-separated), plus any
+// Vercel deployment (production + preview) and localhost dev — so the hosted SPA
+// works without pinning one exact URL.
+const corsAllow = (process.env.APP_URL || 'http://localhost:5173')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin) return cb(null, true); // same-origin / curl / server-to-server
+    if (corsAllow.includes(origin)) return cb(null, true);
+    if (/^https:\/\/[a-z0-9-]+\.vercel\.app$/i.test(origin)) return cb(null, true);
+    if (/^http:\/\/localhost:\d+$/.test(origin)) return cb(null, true);
+    return cb(null, false); // not allowed -> no ACAO header -> browser blocks
+  },
+  credentials: false,
+}));
 app.use(express.json({ limit: '1mb' }));
 
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
