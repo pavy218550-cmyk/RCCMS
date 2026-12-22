@@ -12,6 +12,10 @@ export class ApiError extends Error {
   constructor(status, message, details) { super(message); this.status = status; this.details = details; }
 }
 
+// Absolute URL for a server path, honouring VITE_API_BASE (the hosted API origin). Use it for raw
+// fetch() to public endpoints and anywhere a bare "/api/…" path must reach the API, not the SPA host.
+export const apiUrl = (path = '') => `${import.meta.env.VITE_API_BASE || ''}${path}`;
+
 let onUnauthorized = () => {};
 export const setUnauthorizedHandler = (fn) => { onUnauthorized = fn; };
 

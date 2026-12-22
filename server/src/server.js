@@ -88,6 +88,36 @@ app.use(cors({
 }));
 app.use(express.json({ limit: '1mb' }));
 
+// The API returns media as server-relative paths ("/api/public/avatar/…", "/api/documents/…").
+// When the SPA is on another origin (Vercel) a relative <img src> would hit the SPA, not the API,
+// and 404. Rewrite those paths to absolute URLs on THIS server's public origin, in every JSON
+// response, so avatars, photos, voice notes and chat files load wherever the front-end is hosted.
+const MEDIA_RE = /^\/api\/(public|documents)\//;
+function absolutizeMedia(v, base) {
+  if (Array.isArray(v)) {
+    for (let i = 0; i < v.length; i++) {
+      const x = v[i];
+      if (typeof x === 'string') { if (MEDIA_RE.test(x)) v[i] = base + x; }
+      else if (x && typeof x === 'object') absolutizeMedia(x, base);
+    }
+  } else if (v && typeof v === 'object') {
+    for (const k in v) {
+      const x = v[k];
+      if (typeof x === 'string') { if (MEDIA_RE.test(x)) v[k] = base + x; }
+      else if (x && typeof x === 'object') absolutizeMedia(x, base);
+    }
+  }
+  return v;
+}
+app.use((req, res, next) => {
+  const proto = req.headers['x-forwarded-proto'] || req.protocol;
+  const host = req.headers['x-forwarded-host'] || req.get('host');
+  const base = `${proto}://${host}`;
+  const sendJson = res.json.bind(res);
+  res.json = (body) => sendJson(body && typeof body === 'object' ? absolutizeMedia(body, base) : body);
+  next();
+});
+
 app.get('/api/health', (req, res) => res.json({ ok: true, time: new Date().toISOString() }));
 app.use('/api/auth', authRoutes);
 app.use('/api/public', publicRoutes);

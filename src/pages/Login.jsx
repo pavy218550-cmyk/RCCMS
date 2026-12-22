@@ -147,8 +147,8 @@ export default function Login() {
               <Button type="submit" size="lg" loading={busy} className="w-full">{t('signIn')}</Button>
               {cfg?.faceLogin && (
                 <button type="button" onClick={() => setFaceOpen(true)}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-navy-800/15 bg-white/60 py-2.5 text-sm font-bold text-navy-800 transition hover:border-brand hover:bg-amber-50">
-                  <ScanFace className="size-4 text-amber-600" />{lang === 'km' ? 'ចូលដោយមុខ' : 'Sign in with your face'}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50 py-3 text-sm font-extrabold text-navy-800 shadow-sm transition hover:border-brand hover:shadow-md active:scale-[.99]">
+                  <ScanFace className="size-5 text-amber-600" />{lang === 'km' ? '⚡ ចូលរហ័សដោយស្កេនមុខ' : '⚡ Quick sign-in with Face'}
                 </button>
               )}
             </form>

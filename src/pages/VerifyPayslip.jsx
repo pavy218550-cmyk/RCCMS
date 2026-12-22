@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { ShieldCheck, ShieldX } from 'lucide-react';
 import { BrandMark } from '../components/brand.jsx';
 import { Spinner } from '../components/ui.jsx';
+import { apiUrl } from '../lib/api.js';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -12,7 +13,7 @@ export default function VerifyPayslip() {
   const { token } = useParams();
   const [state, setState] = useState({ loading: true });
   useEffect(() => {
-    fetch(`/api/public/verify/payslip/${encodeURIComponent(token)}`)
+    fetch(apiUrl(`/api/public/verify/payslip/${encodeURIComponent(token)}`))
       .then(async (r) => setState({ loading: false, data: r.status === 429 ? { valid: false, limited: true } : await r.json().catch(() => ({ valid: false })) }))
       .catch(() => setState({ loading: false, data: { valid: false } }));
   }, [token]);

@@ -5,6 +5,7 @@ import { ShieldCheck, ShieldX, ShieldAlert, Users, Briefcase, Building2, Wrench,
 import { skillByCode } from '../../shared/skills.js';
 import { BrandMark } from '../components/brand.jsx';
 import { Spinner } from '../components/ui.jsx';
+import { apiUrl } from '../lib/api.js';
 
 // Public page behind the QR on the employee ID card: is the card genuine, does the person still work here,
 // and who are they at work (name, position, department, crew, skills). No salary, phone, ID number or address.
@@ -12,7 +13,7 @@ export default function VerifyCard() {
   const { token } = useParams();
   const [state, setState] = useState({ loading: true });
   useEffect(() => {
-    fetch(`/api/public/verify/employee/${encodeURIComponent(token)}`)
+    fetch(apiUrl(`/api/public/verify/employee/${encodeURIComponent(token)}`))
       .then(async (r) => setState({ loading: false, data: r.status === 429 ? { valid: false, limited: true } : await r.json().catch(() => ({ valid: false })) }))
       .catch(() => setState({ loading: false, data: { valid: false } }));
   }, [token]);

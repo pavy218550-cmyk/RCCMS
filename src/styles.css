@@ -123,6 +123,14 @@ html.no-anim *, html.no-anim *::before, html.no-anim *::after {
   }
 }
 
+/* Mobile browsers (iOS especially) zoom in — and visibly break the layout — when you
+   focus an input whose font is < 16px. Force form controls to 16px on small screens so
+   tapping a field never triggers that zoom. */
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select, textarea { font-size: 16px !important; }
+}
+
 @media print {
   body { background: white !important; }
   .no-print { display: none !important; }
