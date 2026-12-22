@@ -19,9 +19,11 @@ const SELECT = `
   SELECT l.id, l.loan_no, l.employee_id, e.emp_code, e.name_en, e.name_km, e.photo_url, l.loan_date, l.principal, l.currency,
          l.monthly_deduction, l.repaid_amount, l.principal - l.repaid_amount AS remaining, l.reason, l.status,
          l.approved_at, a.full_name AS approved_by_name, l.created_by, c.full_name AS created_by_name, l.created_at,
+         l.disbursed_at, l.disburse_method, l.disburse_ref, d.full_name AS disbursed_by_name,
          (SELECT COUNT(*) FROM loan_repayments r WHERE r.loan_id = l.id) AS repayment_count
     FROM employee_loans l JOIN employees e ON e.id = l.employee_id
-    LEFT JOIN users a ON a.id = l.approved_by LEFT JOIN users c ON c.id = l.created_by`;
+    LEFT JOIN users a ON a.id = l.approved_by LEFT JOIN users c ON c.id = l.created_by
+    LEFT JOIN users d ON d.id = l.disbursed_by`;
 
 /** Projected schedule: month by month until the balance reaches zero. */
 export function schedule(principal, repaid, monthly, startMonth) {
@@ -114,6 +116,43 @@ export default crud({
         return res2;
       });
       res.json({ remaining: n2(out.remaining), paidOff: out.paidOff });
+    }));
+
+    // Scan a worker's ID card ("យកកាតការងារទៅស្គែន"): turn the card's QR token into the employee and the
+    // approved loans still waiting to be paid out, with how much was borrowed and how much is still owed.
+    r.get('/scan/:token', allow('loans', 'edit'), ah(async (req, res) => {
+      const [e] = await query(
+        `SELECT id, emp_code, name_en, name_km, photo_url, bakong_id, bank_account, salary_currency, status
+           FROM employees WHERE qr_token = :t`, { t: req.params.token });
+      if (!e) throw notFound('No employee matches that card');
+      const loans = await query(`SELECT * FROM (${SELECT}) q WHERE q.employee_id = :id ORDER BY q.loan_date DESC, q.loan_no DESC`, { id: e.id });
+      const awaiting = loans.filter((l) => l.status === 'ACTIVE' && !l.disbursed_at);
+      const borrowed = loans.filter((l) => ['ACTIVE', 'PAID'].includes(l.status)).reduce((s, l) => s + Number(l.principal), 0);
+      const owed = loans.filter((l) => l.status === 'ACTIVE').reduce((s, l) => s + Number(l.remaining), 0);
+      res.json({ employee: e, loans, awaiting, totals: { borrowed: n2(borrowed), owed: n2(owed), awaiting: awaiting.length } });
+    }));
+
+    // Pay out one approved loan. The card scanned at the counter must belong to this loan's employee, so money
+    // is never released to the wrong person. We record how it was sent (cash or Bakong KHQR) and the bank ref.
+    r.post('/:id/disburse', allow('loans', 'edit'), ah(async (req, res) => {
+      const d = parse(z.object({
+        qr_token: z.string().trim().min(1, 'Scan the worker ID card first'),
+        method: z.enum(['CASH', 'KHQR']),
+        pay_ref: optText(64),
+      }), req.body);
+      await tx(async (db) => {
+        const l = await db.one('SELECT * FROM employee_loans WHERE id = :id FOR UPDATE', { id: req.params.id });
+        if (!l) throw notFound();
+        if (l.status !== 'ACTIVE') throw bad('Only approved (ACTIVE) loans can be paid out');
+        if (l.disbursed_at) throw bad('This loan has already been paid out');
+        const emp = await db.one('SELECT qr_token, bakong_id FROM employees WHERE id = :id', { id: l.employee_id });
+        if (!emp || emp.qr_token !== d.qr_token) throw forbidden('The scanned card does not belong to this loan');
+        if (d.method === 'KHQR' && !emp.bakong_id) throw bad('This employee has no Bakong account on file');
+        await db.exec(`UPDATE employee_loans SET disbursed_at = SYSTIMESTAMP, disbursed_by = :u, disburse_method = :m, disburse_ref = :r WHERE id = :id`,
+          { u: req.user.id, m: d.method, r: d.pay_ref, id: l.id });
+        await audit(req, 'LOAN_DISBURSED', 'employee_loans', l.id, null, { method: d.method, pay_ref: d.pay_ref, amount: l.principal }, db);
+      });
+      res.json({ ok: true });
     }));
   },
 });
