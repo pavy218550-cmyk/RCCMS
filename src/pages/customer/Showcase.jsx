@@ -143,6 +143,25 @@ function HeroCarousel({ km, T }) {
       <div className="absolute right-5 top-5 z-30 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-neutral-900 shadow-lg"><Trophy className="size-3.5" />{T('Top-rated builder', 'ជីកល្អជាងគេ')}</div>
       <div className="road-stripe absolute inset-x-0 bottom-0 z-20 h-1.5 opacity-80" />
 
+      {/* floating "why choose us" card (wide screens) */}
+      <div className="absolute right-6 top-1/2 z-20 hidden w-72 -translate-y-1/2 xl:block 2xl:right-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]">
+        <div className="overflow-hidden rounded-2xl border border-white/15 bg-white/10 shadow-2xl backdrop-blur-md">
+          <div className="flex items-center gap-2 border-b border-white/10 bg-amber-400/90 px-4 py-2.5 text-sm font-extrabold text-neutral-900"><Trophy className="size-4" />{T('Why choose us', 'ហេតុអ្វីជ្រើសយើង')}</div>
+          <div className="space-y-2.5 p-4">
+            {[
+              { en: 'Quality roads built to last', km: 'ផ្លូវសាងសង់គុណភាពខ្ពស់' },
+              { en: 'Hundreds of projects delivered', km: 'គម្រោងច្រើនបានសម្រេច' },
+              { en: 'Modern machinery fleet', km: 'គ្រឿងចក្រ Modern' },
+            ].map((c) => (
+              <div key={c.en} className="flex items-center gap-2.5 text-sm font-semibold text-white">
+                <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-400 text-neutral-900"><CheckCircle2 className="size-4" /></span>
+                {T(c.en, c.km)}
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
       {/* content */}
       <div className="relative z-20 mx-auto flex min-h-[440px] max-w-7xl flex-col justify-center px-5 py-14 sm:px-8 lg:min-h-[520px] lg:py-20">
         <div className="max-w-xl">
@@ -186,13 +205,22 @@ function ServicesGrid({ km, T, data, loading }) {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
             {items.map((svc, idx) => {
               const Icon = SVC_ICONS[idx % SVC_ICONS.length];
+              const title = km ? (svc.name_km || svc.name_en) : (svc.name_en || svc.name_km);
+              const sub = km ? (svc.name_en || '') : (svc.name_km || '');
               return (
-                <Link to="/services" key={svc.id} className="group relative flex flex-col items-center gap-3 overflow-hidden rounded-2xl border border-slate-200 bg-white p-5 text-center shadow-sm transition hover:-translate-y-1.5 hover:border-amber-300 hover:shadow-xl">
-                  <span className="pointer-events-none absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-amber-400 transition-transform duration-300 group-hover:scale-x-100" />
-                  <span className="grid size-16 place-items-center rounded-full bg-amber-50 text-amber-500 ring-1 ring-amber-100 transition group-hover:bg-amber-400 group-hover:text-neutral-900">
-                    {svc.image_url ? <img src={svc.image_url} alt="" className="size-16 rounded-full object-cover" /> : <Icon className="size-8" />}
-                  </span>
-                  <span className="text-sm font-bold leading-tight text-navy-900">{km ? (svc.name_km || svc.name_en) : (svc.name_en || svc.name_km)}</span>
+                <Link to="/services" key={svc.id} className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white p-3 shadow-sm transition hover:-translate-y-1.5 hover:border-amber-300 hover:shadow-xl">
+                  <div className="relative mb-3 aspect-[4/3] overflow-hidden rounded-xl bg-gradient-to-br from-amber-50 to-amber-100">
+                    {svc.image_url
+                      ? <img src={svc.image_url} alt="" className="h-full w-full object-cover transition duration-500 group-hover:scale-110" />
+                      : <div className="grid h-full place-items-center text-amber-500"><Icon className="size-10" /></div>}
+                  </div>
+                  <div className="flex items-end justify-between gap-2 px-1 pb-1">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-bold leading-tight text-navy-900">{title}</div>
+                      {sub && <div className="truncate text-[11px] text-slate-400">{sub}</div>}
+                    </div>
+                    <span className="grid size-8 shrink-0 place-items-center rounded-full bg-amber-400 text-neutral-900 shadow-md shadow-amber-500/30 transition group-hover:bg-amber-500 group-hover:translate-x-0.5"><ArrowRight className="size-4" /></span>
+                  </div>
                 </Link>
               );
             })}
