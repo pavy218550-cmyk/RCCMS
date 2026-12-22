@@ -5,15 +5,13 @@ import {
   MapPin, CalendarCheck, ArrowRight, ShieldCheck, Hammer, Clock, Building2,
   Route, Landmark, TrendingUp, Heart, Calculator, ChevronDown, Users, Wrench,
   Truck, HardHat, Ruler, Phone, CheckCircle2, Award, MessageSquarePlus, HelpCircle, Play,
-  ShoppingCart, Newspaper, Settings, ArrowUpRight, Trophy, ChevronsRight, ChevronsLeft, Handshake, QrCode, X,
+  ShoppingCart, Newspaper, Settings, ArrowUpRight, Trophy, ChevronsRight, ChevronsLeft, Handshake,
 } from 'lucide-react';
-import { QRCodeSVG } from 'qrcode.react';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, CountUp, cx } from '../../components/ui.jsx';
 import { useTilt } from '../../components/useTilt.js';
-import { buildKhqr } from '../../../shared/khqr.js';
 import { useFavorites } from '../../lib/portal.js';
 
 const money = (v) => (v == null ? null : '$' + Number(v).toLocaleString('en-US'));
@@ -127,71 +125,6 @@ function PillLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-neutral-900 shadow-sm transition hover:bg-amber-300">{children}<ArrowRight className="size-3.5" /></Link>;
 }
 
-/* ---------------------------------------------------------------- pay-via-QR button + modal */
-function PayQrButton({ km, T }) {
-  const { company } = useAuth();
-  const [open, setOpen] = useState(false);
-  const Tr = (en, k) => (km ? k : en);
-  return (
-    <>
-      <button type="button" onClick={() => setOpen(true)}
-        className="inline-flex items-center gap-2 rounded-xl border border-amber-400/50 bg-amber-400/10 px-5 py-3 text-sm font-bold text-amber-300 backdrop-blur-sm transition hover:bg-amber-400/20">
-        <QrCode className="size-4" />{Tr('Pay via QR', 'បង់ប្រាក់តាម QR')}
-      </button>
-      <AnimatePresence>{open && <PayQrModal company={company} T={T || Tr} onClose={() => setOpen(false)} />}</AnimatePresence>
-    </>
-  );
-}
-
-function PayQrModal({ company, T, onClose }) {
-  const [cur, setCur] = useState(company?.default_currency === 'KHR' ? 'KHR' : 'USD');
-  const [amt, setAmt] = useState('');
-  const bakong = company?.company_bakong;
-  const name = company?.company_name_en || company?.company_name_km || 'Company';
-  let qr = null;
-  try { if (bakong) qr = buildKhqr({ bakongId: bakong, name, amount: amt ? Number(amt) : undefined, currency: cur, purpose: 'Payment' }); } catch { qr = null; }
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}
-      className="fixed inset-0 z-[70] grid place-items-center bg-neutral-950/60 p-4 backdrop-blur-sm">
-      <motion.div initial={{ opacity: 0, y: 16, scale: 0.97 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 16 }} onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-sm overflow-hidden rounded-3xl bg-white shadow-2xl">
-        <div className="flex items-center justify-between bg-gradient-to-r from-neutral-900 to-black px-5 py-3 text-white">
-          <div className="flex items-center gap-2 font-extrabold"><QrCode className="size-5 text-amber-400" />{T('Pay via QR', 'បង់ប្រាក់តាម QR')}</div>
-          <button type="button" onClick={onClose} className="grid size-8 place-items-center rounded-lg text-white/70 transition hover:bg-white/10"><X className="size-4" /></button>
-        </div>
-        <div className="p-5">
-          <div className="mb-4 flex gap-2">
-            <div className="flex rounded-xl bg-slate-100 p-1">
-              {['USD', 'KHR'].map((c) => (
-                <button key={c} type="button" onClick={() => setCur(c)} className={cx('rounded-lg px-3 py-1.5 text-xs font-bold transition', cur === c ? 'bg-neutral-900 text-amber-400' : 'text-slate-500')}>{c}</button>
-              ))}
-            </div>
-            <input type="number" min="0" value={amt} onChange={(e) => setAmt(e.target.value)} placeholder={T('Amount (optional)', 'ចំនួន (ស្រេចចិត្ត)')}
-              className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/25" />
-          </div>
-          {qr ? (
-            <div className="mx-auto w-[260px] overflow-hidden rounded-2xl ring-1 ring-slate-200">
-              <div className="relative flex h-11 items-center justify-center bg-[#E1232E]">
-                <span className="text-lg font-black tracking-wider text-white">KHQR</span>
-                <span className="absolute -bottom-3 right-0 size-6 bg-[#E1232E] [clip-path:polygon(100%_0,0_0,100%_100%)]" />
-              </div>
-              <div className="px-5 pb-2 pt-4">
-                <div className="truncate text-sm text-slate-600">{name}</div>
-                <div className="text-xl font-extrabold text-slate-900">{amt ? `${Number(amt).toLocaleString('en-US')} ${cur}` : T('Any amount', 'ចំនួនតាមបំណង')}</div>
-              </div>
-              <div className="border-t border-dashed border-slate-300" />
-              <div className="grid place-items-center p-5"><QRCodeSVG value={qr} size={190} level="M" marginSize={0} /></div>
-            </div>
-          ) : (
-            <div className="rounded-xl bg-amber-50 p-4 text-center text-sm font-semibold text-amber-700">{T('Payment QR is not set up yet.', 'មិនទាន់កំណត់ QR បង់ប្រាក់នៅឡើយ។')}</div>
-          )}
-          <p className="mt-4 text-center text-xs text-slate-400">{T('Scan with any Cambodian bank app to pay.', 'ស្កេនដោយកម្មវិធីធនាគារណាមួយ ដើម្បីបង់ប្រាក់។')}</p>
-        </div>
-      </motion.div>
-    </motion.div>
-  );
-}
-
 /* ---------------------------------------------------------------- hero (full-bleed, dark + angular yellow) */
 const HERO_IMG = '/img/hero-road.png';
 function HeroCarousel({ km, T }) {
@@ -246,7 +179,6 @@ function HeroCarousel({ km, T }) {
           <div className="mt-6 flex flex-wrap gap-3">
             <Link to="/services" className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-sm font-extrabold text-neutral-900 shadow-lg shadow-amber-500/25 transition hover:bg-amber-300"><ShoppingCart className="size-4" />{T('Browse services', 'ចូលមើលសេវា')}</Link>
             <Link to="/projects" className="inline-flex items-center gap-2 rounded-xl border border-white/25 bg-white/5 px-5 py-3 text-sm font-bold text-white backdrop-blur-sm transition hover:bg-white/10"><Play className="size-4" />{T('See our work', 'មើលស្នាដៃ')}</Link>
-            <PayQrButton km={km} T={T} />
           </div>
           <div className="mt-7 grid grid-cols-2 gap-2.5">
             {[
