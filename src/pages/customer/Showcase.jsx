@@ -67,7 +67,6 @@ export default function Showcase() {
             ))}
           </div>
         </section>
-        <RoadWave />
       </div>
 
       <ServicesGrid km={km} T={T} data={services.data || []} loading={services.loading} />
@@ -126,26 +125,6 @@ function PillLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-neutral-900 shadow-sm transition hover:bg-amber-300">{children}<ArrowRight className="size-3.5" /></Link>;
 }
 
-/* A curvy yellow "road" band that gently bobs up and down, bridging the dark hero into the services. */
-function RoadWave() {
-  return (
-    <div aria-hidden className="relative left-1/2 -mt-3 w-screen -translate-x-1/2 overflow-hidden">
-      <div className="road-wave">
-        <svg viewBox="0 0 1440 110" preserveAspectRatio="none" className="block h-14 w-full sm:h-24">
-          <defs>
-            <linearGradient id="roadwave" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="#fcd34d" />
-              <stop offset="1" stopColor="#d97706" />
-            </linearGradient>
-          </defs>
-          <path d="M0,55 C240,5 480,105 720,55 C960,5 1200,105 1440,55 L1440,110 L0,110 Z" fill="url(#roadwave)" />
-          <path className="road-wave-dash" d="M0,55 C240,5 480,105 720,55 C960,5 1200,105 1440,55" fill="none" stroke="#fff" strokeOpacity="0.9" strokeWidth="4" strokeDasharray="22 20" strokeLinecap="round" />
-        </svg>
-      </div>
-    </div>
-  );
-}
-
 /* ---------------------------------------------------------------- hero (full-bleed, dark + angular yellow) */
 const HERO_IMG = '/img/hero-road.png';
 function HeroCarousel({ km, T }) {
@@ -162,7 +141,15 @@ function HeroCarousel({ km, T }) {
 
       {/* trophy badge */}
       <div className="absolute right-5 top-5 z-30 inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-3.5 py-1.5 text-xs font-extrabold text-neutral-900 shadow-lg"><Trophy className="size-3.5" />{T('Top-rated builder', 'ជីកល្អជាងគេ')}</div>
-      <div className="road-stripe absolute inset-x-0 bottom-0 z-20 h-1.5 opacity-80" />
+      {/* cream cloud wave at the hero's base — curves gently up and down into the page below (not a road) */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 z-[5]">
+        <svg viewBox="0 0 1440 100" preserveAspectRatio="none" className="block h-12 w-full sm:h-16 lg:h-24">
+          <path fill="#fffdf5">
+            <animate attributeName="d" dur="7s" repeatCount="indefinite"
+              values="M0,100 L0,54 C240,94 480,14 720,48 C960,82 1200,18 1440,52 L1440,100 Z;M0,100 L0,42 C240,16 480,88 720,52 C960,20 1200,84 1440,40 L1440,100 Z;M0,100 L0,54 C240,94 480,14 720,48 C960,82 1200,18 1440,52 L1440,100 Z" />
+          </path>
+        </svg>
+      </div>
 
       {/* floating "why choose us" card (wide screens) */}
       <div className="absolute right-6 top-1/2 z-20 hidden w-72 -translate-y-1/2 xl:block 2xl:right-[max(1.5rem,calc((100vw-80rem)/2+1.5rem))]">

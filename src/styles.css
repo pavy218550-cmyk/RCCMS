@@ -330,13 +330,6 @@ html.dark .app-bg {
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* Curvy yellow "road" band on the customer home — bobs up and down, dashes drift along the curve. */
-.road-wave { animation: wave-bob 4.5s ease-in-out infinite; will-change: transform; }
-.road-wave-dash { animation: road-dash 1.1s linear infinite; }
-@keyframes wave-bob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-12px); } }
-@keyframes road-dash { to { stroke-dashoffset: -42; } }
-@media (prefers-reduced-motion: reduce) { .road-wave, .road-wave-dash { animation: none; } }
-
 /* ===== Camera guide & QR viewfinder ===== */
 .cam-guide { box-shadow: 0 0 0 200vmax rgba(0,0,0,.55); }
 .cam-corner { position: absolute; width: 34px; height: 34px; border: 4px solid #ffc400; filter: drop-shadow(0 0 6px rgba(255,196,0,.6)); animation: cam-pulse 1.8s ease-in-out infinite; }
