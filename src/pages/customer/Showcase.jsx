@@ -67,6 +67,7 @@ export default function Showcase() {
             ))}
           </div>
         </section>
+        <RoadWave />
       </div>
 
       <ServicesGrid km={km} T={T} data={services.data || []} loading={services.loading} />
@@ -123,6 +124,26 @@ function Marked({ title, sub, action, children, id, center }) {
 /* Yellow pill action link used in section headers */
 function PillLink({ to, children }) {
   return <Link to={to} className="inline-flex items-center gap-1.5 rounded-full bg-amber-400 px-4 py-2 text-xs font-extrabold text-neutral-900 shadow-sm transition hover:bg-amber-300">{children}<ArrowRight className="size-3.5" /></Link>;
+}
+
+/* A curvy yellow "road" band that gently bobs up and down, bridging the dark hero into the services. */
+function RoadWave() {
+  return (
+    <div aria-hidden className="relative left-1/2 -mt-3 w-screen -translate-x-1/2 overflow-hidden">
+      <div className="road-wave">
+        <svg viewBox="0 0 1440 110" preserveAspectRatio="none" className="block h-14 w-full sm:h-24">
+          <defs>
+            <linearGradient id="roadwave" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="#fcd34d" />
+              <stop offset="1" stopColor="#d97706" />
+            </linearGradient>
+          </defs>
+          <path d="M0,55 C240,5 480,105 720,55 C960,5 1200,105 1440,55 L1440,110 L0,110 Z" fill="url(#roadwave)" />
+          <path className="road-wave-dash" d="M0,55 C240,5 480,105 720,55 C960,5 1200,105 1440,55" fill="none" stroke="#fff" strokeOpacity="0.9" strokeWidth="4" strokeDasharray="22 20" strokeLinecap="round" />
+        </svg>
+      </div>
+    </div>
+  );
 }
 
 /* ---------------------------------------------------------------- hero (full-bleed, dark + angular yellow) */
