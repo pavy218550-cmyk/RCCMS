@@ -1,6 +1,8 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, UserRound, KeyRound, ShieldCheck, ScanFace } from 'lucide-react';
+import { ChevronLeft, UserRound, KeyRound, ShieldCheck, ScanFace, Volume2 } from 'lucide-react';
+import { clickSoundOn, rememberClickSound } from '../../lib/uifx.js';
+import { savePrefs } from '../../lib/prefs.jsx';
 import FaceEnroll from '../../components/FaceEnroll.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
@@ -69,12 +71,33 @@ export default function Account() {
         <SecurityPhoto key={tgTick} onNeedTelegram={() => tgRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
       </Card>
 
+      <Card title={T('Sound', 'សំឡេង')} icon={Volume2}>
+        <SoundToggle T={T} />
+      </Card>
+
       <Card title={T('Face Login', 'ចូលដោយមុខ')} icon={ScanFace}>
         <FaceEnroll />
       </Card>
 
       {/* Google linking — self-contained, shows only when Google is configured. */}
       <GoogleLink />
+    </div>
+  );
+}
+
+function SoundToggle({ T }) {
+  const [on, setOn] = useState(clickSoundOn);
+  const flip = () => { const v = !on; setOn(v); rememberClickSound(v); savePrefs({ click_sound: v }).catch(() => {}); };
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <div>
+        <div className="text-sm font-bold text-navy-800">{T('Sound when I tap a button', 'សំឡេងពេលចុចប៊ូតុង')}</div>
+        <div className="text-xs text-slate-500">{T('A soft click when you tap buttons and menus.', 'សំឡេងស្រាលៗពេលចុចប៊ូតុង និងម៉ឺនុយ។')}</div>
+      </div>
+      <button type="button" role="switch" aria-checked={on} onClick={flip}
+        className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition ${on ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+        <span className={`inline-block size-5 rounded-full bg-white shadow transition ${on ? 'translate-x-6' : 'translate-x-1'}`} />
+      </button>
     </div>
   );
 }

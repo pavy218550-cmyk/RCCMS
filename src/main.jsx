@@ -18,8 +18,10 @@ import '@fontsource/siemreap/400.css';
 import '@fontsource/moul/400.css';
 import './styles.css';
 import { registerServiceWorker } from './lib/pwa.js';
+import { installTapFeedback } from './lib/uifx.js';
 
 registerServiceWorker();
+installTapFeedback();
 
 // On GitHub Pages (served from /<repo>/) use HashRouter so deep links work without
 // server-side rewrites. Everywhere else (local dev, a real backend deploy) use clean URLs.

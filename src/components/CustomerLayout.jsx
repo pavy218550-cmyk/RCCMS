@@ -8,6 +8,7 @@ import {
   MessageCircle, Phone as PhoneIcon, ArrowUpRight, Newspaper,
 } from 'lucide-react';
 import { useAuth } from '../lib/auth.jsx';
+import AiAssistant from './AiAssistant.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { api } from '../lib/api.js';
 import { cx, Avatar } from './ui.jsx';
@@ -94,6 +95,7 @@ export default function CustomerLayout() {
       <Footer company={company} km={km} />
       <BottomBar km={km} label={label} unread={unread} quoteCount={quote.count} />
       <AssistantWidget km={km} company={company} navigate={navigate} />
+      <AiAssistant side="left" />
       <BackToTop />
       <AnimatePresence>{search && <SearchOverlay km={km} onClose={() => setSearch(false)} navigate={navigate} />}</AnimatePresence>
     </div>

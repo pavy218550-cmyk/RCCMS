@@ -8,6 +8,7 @@ import { api } from './api.js';
 import { useAuth } from './auth.jsx';
 import { PREF_DEFAULTS } from '../../shared/prefs.js';
 import { resolveFonts } from './branding.js';
+import { rememberClickSound } from './uifx.js';
 
 let cache = null; let cacheUser = null; let loading = null;
 const subs = new Set();
@@ -74,6 +75,8 @@ export function PrefsEffects({ children }) {
     h.classList.toggle('no-motion', !p.motion);
     return () => { h.style.fontSize = ''; h.classList.remove('density-compact', 'no-motion'); };
   }, [p.font, p.density, p.motion]);
+  const loaded = prefsLoaded();
+  useEffect(() => { if (loaded) rememberClickSound(p.click_sound !== false); }, [p.click_sound, loaded]);
   useEffect(() => { applyFont(p.font_family); }, [p.font_family]);
 
   // Auto sign-out after N idle minutes. Counted across tabs (last activity in localStorage).

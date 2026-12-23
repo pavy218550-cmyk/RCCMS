@@ -46,6 +46,8 @@ export const PREFS = [
     en: 'Spacing', km: 'គម្លាត', den: 'Compact fits more rows on the screen.', dkm: '«តូចចង្អៀត» បង្ហាញជួរបានច្រើនជាង។' },
   { key: 'motion', group: 'display', type: 'bool', def: true,
     en: 'Animations', km: 'ចលនា (animation)', den: 'Turn off on a slow phone.', dkm: 'បិទវាលើទូរស័ព្ទយឺត។' },
+  { key: 'click_sound', group: 'display', type: 'bool', def: true,
+    en: 'Sound when I tap a button', km: 'សំឡេងពេលចុចប៊ូតុង', den: 'A soft click when you tap buttons, tabs and menus.', dkm: 'សំឡេងស្រាលៗពេលចុចប៊ូតុង ថេប និងម៉ឺនុយ។' },
   { key: 'page_size', group: 'display', type: 'choice', def: 0,
     options: [[0, 'Page default', 'តាមទំព័រ'], [15, '15', '១៥'], [30, '30', '៣០'], [50, '50', '៥០'], [100, '100', '១០០']],
     en: 'Rows per table page', km: 'ចំនួនជួរក្នុងតារាងមួយទំព័រ', den: '', dkm: '' },

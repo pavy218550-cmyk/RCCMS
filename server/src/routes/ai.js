@@ -113,6 +113,48 @@ const TOOLS = [
   },
 ];
 
+// Pages the assistant can send the user to. `mod` = permission module (view); null = everyone signed in.
+const STAFF_PAGES = [
+  ['/', 'dashboard', 'Dashboard — company overview'], ['/my', null, 'My employee portal — my attendance, payslips, leave, QR card'],
+  ['/profile', null, 'My profile — photo, password, Face Login, sign-in protection'], ['/preferences', null, 'My settings — notifications, sounds, font, menu'],
+  ['/employees', 'employees', 'Employees list'], ['/applications', 'employees', 'Job applications'], ['/attendance', 'attendance', 'Attendance'],
+  ['/overtime', 'overtime', 'Overtime'], ['/leave', 'leave', 'Leave requests'], ['/payroll', 'payroll', 'Payroll'], ['/loans', 'loans', 'Loans / salary advances'],
+  ['/projects', 'projects', 'Projects'], ['/map', 'projects', 'Project map'], ['/equipment', 'vehicles', 'Machines & vehicles'], ['/drivers', 'vehicles', 'Drivers'],
+  ['/maintenance', 'maintenance', 'Maintenance'], ['/fuel', 'fuel', 'Fuel'], ['/expenses', 'expenses', 'Expenses'], ['/income', 'income', 'Income'],
+  ['/customers', 'customers', 'Customers'], ['/portal', 'portal', 'Customer portal — customer messages & bookings'], ['/reports', 'reports', 'Reports'],
+  ['/users', 'users', 'User accounts'], ['/settings', 'settings', 'Company settings'], ['/audit', 'audit', 'Audit log'],
+  ['/announcements', null, 'Announcements'], ['/documents', null, 'Documents'], ['/qr', null, 'My QR code / scan in'], ['/scanner', null, 'Scanner'],
+];
+const CUSTOMER_PAGES = [
+  ['/home', 'Home'], ['/projects', 'Our projects'], ['/services', 'Services & prices'], ['/quote', 'Request a quote'], ['/inbox', 'My messages with the company'],
+  ['/news', 'News'], ['/favorites', 'My favourites'], ['/about', 'About the company'], ['/contact', 'Contact'], ['/account', 'My account — password, Face Login'],
+];
+const pagesFor = (role) => (role === 'CUSTOMER'
+  ? CUSTOMER_PAGES.map(([path, label]) => ({ path, label }))
+  : STAFF_PAGES.filter(([, mod]) => !mod || can(role, mod, 'view')).map(([path, , label]) => ({ path, label })));
+const OpenPageInput = z.object({ path: z.string().max(60), label: z.string().max(80).optional() }).strict();
+
+TOOLS.push({
+  perm: () => true,
+  def: {
+    name: 'open_page',
+    description: 'Show the user a button that opens a page of the app. Use it whenever you tell the user where to do something. The path must be one of the pages listed in the system context.',
+    input_schema: {
+      type: 'object',
+      properties: { path: { type: 'string', description: 'Page path, exactly as listed' }, label: { type: 'string', description: 'Short button text in the user\'s language' } },
+      required: ['path'],
+      additionalProperties: false,
+    },
+  },
+  schema: OpenPageInput,
+  run: async ({ path, label }, user, send) => {
+    const page = pagesFor(user.role).find((p) => p.path === path);
+    if (!page) return { ok: false, error: 'That page is not available to this user.' };
+    send({ type: 'link', path: page.path, label: label || page.label });
+    return { ok: true, shown: page.path };
+  },
+});
+
 // ---- prompt --------------------------------------------------------------------------------------
 const SYSTEM = `You are the RCCMS assistant, built into the Road Construction Management System of a Cambodian road-construction company.
 
@@ -120,7 +162,9 @@ Answer in the language the user writes in (Khmer or English). Keep answers short
 
 For any figure about the company (staff, attendance, projects, machines), call a tool and report what it returns; never guess a number. If no tool you have covers the question, say that you cannot see that data with this account, and point the user to the page in the menu where they can look it up.
 
-You can only read. You cannot create, edit, approve, delete or pay anything; when asked to, explain which page and button does it.
+You can only read. You cannot create, edit, approve, delete or pay anything; when asked to, explain which page and button does it, and call open_page so the user gets a button to go there.
+
+You also help people use the app itself: how to sign in with their face, change a password, request leave, send a message to the company, and so on. Give the steps briefly and open the right page.
 
 Never reveal salaries, ID numbers, passwords or other personal data beyond what a tool returns to this user.`;
 
@@ -161,7 +205,9 @@ r.post('/chat', chatLimiter, async (req, res) => {
   req.on('close', () => { closed = true; stream?.abort(); });
 
   const messages = history.map((m) => ({ role: m.role, content: m.content }));
-  const context = `Signed-in user: ${user.name}${user.nameKm ? ` (${user.nameKm})` : ''}, role ${user.role}. Today (Cambodia): ${todayKH()}.`;
+  const context = `Signed-in user: ${user.name}${user.nameKm ? ` (${user.nameKm})` : ''}, role ${user.role}. Today (Cambodia): ${todayKH()}.
+Pages this user can open (use open_page with one of these paths):
+${pagesFor(user.role).map((p) => `${p.path} — ${p.label}`).join('\n')}`;
 
   try {
     for (let round = 0; round < MAX_TOOL_ROUNDS && !closed; round++) {
@@ -203,7 +249,7 @@ r.post('/chat', chatLimiter, async (req, res) => {
         if (!parsed.success) return { type: 'tool_result', tool_use_id: call.id, is_error: true, content: JSON.stringify({ INVALID_JSON: JSON.stringify(call.input) }) };
         send({ type: 'tool', name: call.name });
         try {
-          return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(await tool.run(parsed.data, user)) };
+          return { type: 'tool_result', tool_use_id: call.id, content: JSON.stringify(await tool.run(parsed.data, user, send)) };
         } catch (e) {
           console.error('[ai] tool failed', call.name, e.message);
           return { type: 'tool_result', tool_use_id: call.id, is_error: true, content: 'The data could not be loaded right now.' };
@@ -221,6 +267,62 @@ r.post('/chat', chatLimiter, async (req, res) => {
     send({ type: 'error', message: msg });
   } finally {
     if (!res.writableEnded) res.end();
+  }
+});
+
+// ---- writing help for chat messages (polish / translate / suggest a reply) -----------------------
+const AssistBody = z.object({
+  task: z.enum(['polish', 'translate', 'reply']),
+  text: z.string().max(2000).default(''),
+  context: z.array(z.string().max(1000)).max(10).default([]),
+}).strict();
+
+const ASSIST_TASKS = {
+  polish: 'Rewrite the draft so it is clear, polite and natural, in the SAME language as the draft. Keep the meaning and keep it about the same length.',
+  translate: 'Translate the draft: Khmer into natural English, or any other language into natural Khmer. Keep names, numbers and amounts unchanged.',
+  reply: 'Write one short, polite reply to the latest message from the other side in the conversation, in the language they used. If there is a draft, build the reply from it.',
+};
+
+const assistLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000, limit: 40, keyGenerator: (req) => req.user?.id || 'anon',
+  standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'Too many requests — wait a few minutes and try again.' },
+});
+
+r.post('/assist', assistLimiter, async (req, res) => {
+  if (!configured()) return res.status(503).json({ error: 'AI is not set up on the server (ANTHROPIC_API_KEY).' });
+  const body = AssistBody.safeParse(req.body);
+  if (!body.success) return res.status(400).json({ error: 'Invalid request' });
+  const { task, text, context } = body.data;
+  if (task !== 'reply' && !text.trim()) return res.status(400).json({ error: 'Write something first' });
+  if (task === 'reply' && !context.length) return res.status(400).json({ error: 'No messages to reply to yet' });
+
+  const me = req.user.role === 'CUSTOMER' ? 'a customer writing to the road-construction company' : 'a staff member of the road-construction company replying to a customer';
+  const prompt = [
+    context.length ? `<conversation>\n${context.join('\n')}\n</conversation>` : '',
+    text.trim() ? `<draft>\n${text}\n</draft>` : '',
+    ASSIST_TASKS[task],
+  ].filter(Boolean).join('\n\n');
+
+  try {
+    const msg = await getClient().beta.messages.create({
+      model: MODEL,
+      max_tokens: 4000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'low' },
+      system: `You help ${me} write chat messages in the RCCMS app. Output ONLY the finished message text — no quotes, no explanations, no options.`,
+      messages: [{ role: 'user', content: prompt }],
+    });
+    if (msg.stop_reason === 'refusal') return res.status(422).json({ error: 'The AI could not help with this message.' });
+    const out = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
+    if (!out) return res.status(502).json({ error: 'The AI returned nothing — try again.' });
+    res.json({ text: out.slice(0, 2000) });
+  } catch (err) {
+    let msg = 'AI is unavailable right now. Please try again.';
+    if (err instanceof Anthropic.AuthenticationError) msg = 'The AI key on the server is invalid.';
+    else if (err instanceof Anthropic.RateLimitError) msg = 'AI is busy — try again in a minute.';
+    console.error('[ai] assist failed:', err.status || '', err.message);
+    res.status(502).json({ error: msg });
   }
 });
 
