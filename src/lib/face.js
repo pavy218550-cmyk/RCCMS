@@ -3,6 +3,18 @@
 // Models are fetched once from a CDN and cached by the browser. getUserMedia shows the usual camera
 // permission prompt and active-camera indicator — a browser rule that cannot be hidden.
 let humanPromise = null;
+let humanReady = false;
+const USED_KEY = 'rccms.faceUsed';
+
+/** True once the engine is loaded in this tab. */
+export const isHumanReady = () => humanReady;
+
+/** Remember that this device uses Face Login, so the login page can preload the model next time. */
+export function markFaceUsed() { try { localStorage.setItem(USED_KEY, '1'); } catch { /* ignore */ } }
+export function faceUsedHere() { try { return localStorage.getItem(USED_KEY) === '1'; } catch { return false; } }
+
+/** Start loading the engine in the background (no-op if already loading). */
+export function preloadHuman() { getHuman().catch(() => { humanPromise = null; }); }
 
 /** Load (once) and return the Human engine. */
 export async function getHuman() {
@@ -28,8 +40,10 @@ export async function getHuman() {
     });
     await h.load();
     await h.warmup();
+    humanReady = true;
     return h;
   })();
+  humanPromise.catch(() => { humanPromise = null; }); // allow a retry after a network failure
   return humanPromise;
 }
 

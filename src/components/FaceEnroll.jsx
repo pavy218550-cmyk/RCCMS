@@ -9,6 +9,7 @@ import { useI18n } from '../lib/i18n.jsx';
 import { cx, useAsync, useToast } from './ui.jsx';
 import { Button, ErrorBox, Modal } from './ui.jsx';
 import FaceScanner from './FaceScanner.jsx';
+import { markFaceUsed } from '../lib/face.js';
 
 const NEED = 2;
 
@@ -68,7 +69,7 @@ export default function FaceEnroll() {
     if (next.length < NEED) return;
     setBusy(true);
     try {
-      await api.post('/auth/face/register', { embeddings: next, pin });
+      await api.post('/auth/face/register', { embeddings: next, pin }); markFaceUsed();
       setVerdict('ok');
       setTimeout(() => { closeScan(); q.reload(); toast.success(km ? '🙂 បានរៀបចំ ចូលដោយមុខ រួចរាល់' : '🙂 Face Login is set up'); }, 1100);
     } catch (e) { toast.error(e); setSamples([]); setBusy(false); }

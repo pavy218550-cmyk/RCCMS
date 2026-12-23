@@ -14,6 +14,7 @@ import LangSwitch from '../components/LangSwitch.jsx';
 import InstallButton from '../components/InstallButton.jsx';
 import LoginCamera from '../components/LoginCamera.jsx';
 import FaceLogin from '../components/FaceLogin.jsx';
+import { preloadHuman, faceUsedHere } from '../lib/face.js';
 import PasswordField, { isStrongPassword } from '../components/PasswordField.jsx';
 import { User } from 'lucide-react';
 
@@ -41,6 +42,12 @@ export default function Login() {
     catch (err) { setEntering(false); setError(err); }
   };
 
+  // On a device that already uses Face Login, fetch the face model in the background so the scan opens instantly.
+  useEffect(() => {
+    if (!cfg?.faceLogin || !faceUsedHere()) return undefined;
+    const id = setTimeout(preloadHuman, 800);
+    return () => clearTimeout(id);
+  }, [cfg?.faceLogin]);
   // The free backend may be waking up from sleep (~1 min): keep retrying instead of
   // concluding that Google sign-in isn't configured.
   const [waking, setWaking] = useState(false);
@@ -155,7 +162,7 @@ export default function Login() {
               </div>
               <Button type="submit" size="lg" loading={busy} className="w-full">{t('signIn')}</Button>
               {cfg?.faceLogin && (
-                <button type="button" onClick={() => setFaceOpen(true)}
+                <button type="button" onClick={() => setFaceOpen(true)} onPointerEnter={preloadHuman} onTouchStart={preloadHuman} onFocus={preloadHuman}
                   className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-amber-300 bg-gradient-to-r from-amber-50 to-orange-50 py-3 text-sm font-extrabold text-navy-800 shadow-sm transition hover:border-brand hover:shadow-md active:scale-[.99]">
                   <ScanFace className="size-5 text-amber-600" />{lang === 'km' ? '⚡ ចូលរហ័សដោយស្កេនមុខ' : '⚡ Quick sign-in with Face'}
                 </button>

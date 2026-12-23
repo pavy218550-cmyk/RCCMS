@@ -7,6 +7,7 @@ import { motion } from 'framer-motion';
 import { api } from '../lib/api.js';
 import { ErrorBox } from './ui.jsx';
 import FaceScanner from './FaceScanner.jsx';
+import { markFaceUsed } from '../lib/face.js';
 
 export default function FaceLogin({ km, onClose, onDone }) {
   const [challenge, setChallenge] = useState(null);
@@ -29,6 +30,7 @@ export default function FaceLogin({ km, onClose, onDone }) {
         if (e1.status === 400) { ch = await getChallenge(); r = await api.post('/auth/face/identify', { challenge: ch, embedding: reading.embedding }); }
         else throw e1;
       }
+      markFaceUsed();
       setVerdict('ok'); setVerdictText(km ? 'ស្គាល់មុខហើយ! កំពុងចូល…' : 'Recognized! Signing you in…');
       setTimeout(() => onDone(r), 950);
     } catch (e) {

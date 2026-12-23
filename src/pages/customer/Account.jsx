@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, UserRound, KeyRound, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, UserRound, KeyRound, ShieldCheck, ScanFace } from 'lucide-react';
+import FaceEnroll from '../../components/FaceEnroll.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { api } from '../../lib/api.js';
@@ -66,6 +67,10 @@ export default function Account() {
 
       <Card title={T('Sign-in protection', 'ការការពារពេលចូល')} icon={ShieldCheck}>
         <SecurityPhoto key={tgTick} onNeedTelegram={() => tgRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' })} />
+      </Card>
+
+      <Card title={T('Face Login', 'ចូលដោយមុខ')} icon={ScanFace}>
+        <FaceEnroll />
       </Card>
 
       {/* Google linking — self-contained, shows only when Google is configured. */}

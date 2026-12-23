@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import {
   Camera, ImagePlus, Trash2, Save, UserRound, Phone, Mail, ShieldCheck, KeyRound, LogOut, MonitorSmartphone, Languages,
-  Palette, IdCard, ChevronRight, CheckCircle2, SlidersHorizontal, Printer, CreditCard, PenLine,
+  Palette, IdCard, ChevronRight, CheckCircle2, SlidersHorizontal, Printer, CreditCard, PenLine, ScanFace,
 } from 'lucide-react';
 import SignaturePad from '../components/SignaturePad.jsx';
 import { api, setToken } from '../lib/api.js';
@@ -20,6 +20,7 @@ import InstallButton from '../components/InstallButton.jsx';
 import { FlipCard, useCardPrinter } from '../components/EmployeeCard.jsx';
 import { useAsync } from '../components/ui.jsx';
 import SecurityPhoto from '../components/SecurityPhoto.jsx';
+import FaceEnroll from '../components/FaceEnroll.jsx';
 import GoogleLink from '../components/GoogleLink.jsx';
 
 const loadImage = (file) => new Promise((resolve, reject) => {
@@ -345,6 +346,10 @@ export default function Profile() {
 
           <Section icon={ShieldCheck} tone="bg-gradient-to-br from-red-500 to-rose-700" title={km ? 'ការការពារពេលចូល' : 'Sign-in protection'} delay={0.085}>
             <SecurityPhoto />
+          </Section>
+
+          <Section icon={ScanFace} tone="bg-gradient-to-br from-amber-500 to-orange-600" title={km ? 'ចូលដោយមុខ' : 'Face Login'} delay={0.09}>
+            <FaceEnroll />
           </Section>
 
           <GoogleLink />

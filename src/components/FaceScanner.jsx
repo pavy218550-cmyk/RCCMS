@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ScanFace, CameraOff, Loader2, CheckCircle2, XCircle } from 'lucide-react';
-import { readFace, faceUsable, getHuman } from '../lib/face.js';
+import { readFace, faceUsable, getHuman, isHumanReady } from '../lib/face.js';
 import { Button, Modal } from './ui.jsx';
 
 const COOLDOWN = 350;   // ms between auto-captures — just look at the camera, no turning needed
@@ -38,13 +38,17 @@ export default function FaceScanner({ open, km, title, subtitle, needed = 1, pro
     if (!open) return undefined;
     let dead = false;
     (async () => {
+      // Start downloading/warming the face model at the same time as the camera prompt,
+      // instead of only after the camera is open.
+      const engine = getHuman();
+      engine.catch(() => {});
       try {
         if (!navigator.mediaDevices?.getUserMedia) throw new Error('no camera');
         stream.current = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false });
         if (dead) { stop(); return; }
         const v = video.current;
         if (v) { v.srcObject = stream.current; await v.play().catch(() => {}); }
-        await getHuman();
+        await engine;
         if (dead) { stop(); return; }
         setPhase('ready');
         lastShot.current = Date.now();
@@ -102,7 +106,7 @@ export default function FaceScanner({ open, km, title, subtitle, needed = 1, pro
             <video ref={video} muted playsInline className="size-full -scale-x-100 object-cover" />
             {phase === 'loading' && (
               <div className="absolute inset-0 grid place-items-center bg-navy-900/85 px-4 text-center text-white">
-                <div><Loader2 className="mx-auto mb-2 size-7 animate-spin text-brand" /><p className="text-xs">{km ? 'កំពុងផ្ទុក…' : 'Loading…'}</p></div>
+                <div><Loader2 className="mx-auto mb-2 size-7 animate-spin text-brand" /><p className="text-xs">{km ? 'កំពុងផ្ទុក…' : 'Loading…'}</p>{!isHumanReady() && <p className="mt-1 text-[10px] text-white/60">{km ? 'លើកដំបូងយឺតបន្តិច បន្ទាប់មកលឿន' : 'First time is slower, then it is quick'}</p>}</div>
               </div>
             )}
             {phase === 'nocam' && (
