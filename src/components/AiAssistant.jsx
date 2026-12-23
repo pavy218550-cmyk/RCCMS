@@ -39,8 +39,6 @@ export default function AiAssistant({ side = 'right' }) {
   useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [msgs, status, open]);
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  if (!enabled) return null;
-
   const suggestions = customer
     ? (km ? ['តើក្រុមហ៊ុនមានសេវាកម្មអ្វីខ្លះ?', 'ខ្ញុំចង់សុំតម្លៃសាងសង់ផ្លូវ', 'តើធ្វើដូចម្តេចដើម្បីចូលដោយមុខ?', 'ផ្ញើសារទៅក្រុមហ៊ុនយ៉ាងដូចម្តេច?']
           : ['What services do you offer?', 'I want a quote for a road', 'How do I sign in with my face?', 'How do I message the company?'])
@@ -129,7 +127,19 @@ export default function AiAssistant({ side = 'right' }) {
             </header>
 
             <div className="flex-1 space-y-3 overflow-y-auto px-4 py-4">
-              {msgs.length === 0 && (
+              {!enabled && (
+                <div className="space-y-2 rounded-2xl bg-amber-50 p-4 text-sm text-amber-900 ring-1 ring-amber-200">
+                  <p className="font-bold">{km ? 'AI មិនទាន់បើកនៅលើ server នៅឡើយ' : 'AI is not switched on yet'}</p>
+                  {user?.role === 'SUPER_ADMIN' ? (
+                    <ol className="list-decimal space-y-1 pl-5 text-[13px]">
+                      <li>{km ? 'ចូល console.anthropic.com → API Keys → Create Key' : 'Go to console.anthropic.com → API Keys → Create Key'}</li>
+                      <li>{km ? 'Render → Environment → បន្ថែម ANTHROPIC_API_KEY' : 'Render → Environment → add ANTHROPIC_API_KEY'}</li>
+                      <li>{km ? 'Save ហើយរង់ចាំ ២ នាទី បន្ទាប់មក refresh ទំព័រនេះ' : 'Save, wait 2 minutes, then refresh this page'}</li>
+                    </ol>
+                  ) : <p className="text-[13px]">{km ? 'សូមប្រាប់អ្នកគ្រប់គ្រងប្រព័ន្ធឲ្យបើក AI។' : 'Ask your system administrator to switch it on.'}</p>}
+                </div>
+              )}
+              {enabled && msgs.length === 0 && (
                 <div className="space-y-3">
                   <p className="text-sm text-slate-600 dark:text-slate-300">{km ? (customer ? 'សួរខ្ញុំអំពីសេវាកម្ម គម្រោង ឬរបៀបប្រើគេហទំព័រនេះ — ជាភាសាខ្មែរ ឬអង់គ្លេស។' : 'សួរខ្ញុំអំពីបុគ្គលិក វត្តមាន គម្រោង គ្រឿងចក្រ ឬរបៀបធ្វើអ្វីមួយក្នុងប្រព័ន្ធ — ជាភាសាខ្មែរ ឬអង់គ្លេស។') : (customer ? 'Ask me about our services, projects, or how to use this site — in Khmer or English.' : 'Ask me about staff, attendance, projects or machines, or how to do something in the app — in Khmer or English.')}</p>
                   <div className="grid gap-2">
@@ -164,7 +174,7 @@ export default function AiAssistant({ side = 'right' }) {
             </div>
 
             <form onSubmit={(e) => { e.preventDefault(); ask(); }} className="flex items-end gap-2 border-t border-slate-100 p-3 dark:border-white/10">
-              <textarea value={input} onChange={(e) => setInput(e.target.value)} rows={1} maxLength={4000}
+              <textarea disabled={!enabled} value={input} onChange={(e) => setInput(e.target.value)} rows={1} maxLength={4000}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }}
                 placeholder={km ? 'សរសេរសំណួរ…' : 'Type a question…'}
                 className="input max-h-32 min-h-[44px] flex-1 resize-none py-2.5" />

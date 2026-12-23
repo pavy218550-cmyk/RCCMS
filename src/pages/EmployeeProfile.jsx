@@ -13,6 +13,7 @@ import { Avatar, Badge, Button, Card, ErrorBox, Loading, Modal, Tabs, useAsync, 
 import CropBox from '../components/CropBox.jsx';
 import { FlipCard, useCardPrinter } from '../components/EmployeeCard.jsx';
 import DocumentShelf from '../components/DocumentShelf.jsx';
+import RelatedPanel from '../components/RelatedPanel.jsx';
 
 export default function EmployeeProfile() {
   const { id } = useParams();
@@ -147,6 +148,7 @@ export default function EmployeeProfile() {
       </Card>
       {modal.modal}
       {printer.node}
+      <div className="mt-5"><RelatedPanel table="employees" id={id} /></div>
     </div>
   );
 }

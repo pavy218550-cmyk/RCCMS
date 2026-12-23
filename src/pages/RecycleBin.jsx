@@ -65,6 +65,7 @@ export default function RecycleBin() {
       <div className="mb-3 flex items-center gap-2 rounded-xl bg-blue-50 px-3 py-2 text-xs text-blue-900 ring-1 ring-blue-200">
         <Lock className="size-4 shrink-0" />{L('Every deleted item is kept here for good: it cannot be removed from the bin, even by the database.', 'ទិន្នន័យដែលបានលុបទាំងអស់ត្រូវបានរក្សាទុកនៅទីនេះជារៀងរហូត — គ្មាននរណាអាចលុបវាចេញពីធុងសំរាមបានទេ សូម្បីតែក្នុង Database។')}
       </div>
+      {sa && <DataHealth L={L} />}
       <Card className="mb-3 !p-3">
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           <Select value={f.user} onChange={setFilter('user')} placeholder={`👤 ${L('Deleted by: everyone', 'លុបដោយ៖ គ្រប់គ្នា')}`}
@@ -150,5 +151,36 @@ export default function RecycleBin() {
         )}
       </Modal>
     </>
+  );
+}
+
+// Super Admin: a quick check that the data is connected and protected.
+function DataHealth({ L }) {
+  const q = useAsync(() => api.get('/relations/health'), []);
+  const h = q.data;
+  if (!h) return null;
+  const orphans = h.orphans.reduce((n, o) => n + o.count, 0);
+  const tiles = [
+    [L('Tables', 'តារាង'), h.tables],
+    [L('Relationships', 'ទំនាក់ទំនង'), h.relationships],
+    [L('Broken links', 'តំណខូច'), orphans],
+    [L('Protected from delete', 'ការពារមិនឲ្យលុប'), h.guarded.length],
+  ];
+  return (
+    <Card className="mb-3 !p-4">
+      <div className="mb-3 flex items-center gap-2 text-sm font-extrabold text-navy-800">
+        <span className={cx('size-2.5 rounded-full', orphans ? 'bg-red-500' : 'bg-emerald-500')} />
+        {orphans ? L('Data check: some links need attention', 'ពិនិត្យទិន្នន័យ៖ មានតំណខ្លះត្រូវពិនិត្យ') : L('Data check: everything is connected', 'ពិនិត្យទិន្នន័យ៖ ទិន្នន័យភ្ជាប់គ្នាត្រឹមត្រូវ')}
+      </div>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        {tiles.map(([k, v]) => (
+          <div key={k} className="rounded-xl bg-slate-50 p-3 ring-1 ring-slate-100">
+            <div className="text-[11px] font-semibold text-slate-500">{k}</div>
+            <div className="text-xl font-black text-navy-800">{v}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-2 text-[11px] text-slate-500">{L('Protected tables', 'តារាងដែលការពារ')}: {h.guarded.join(', ') || '—'}</p>
+    </Card>
   );
 }

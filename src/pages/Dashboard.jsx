@@ -20,6 +20,7 @@ import { EquipmentPhoto } from '../components/brand.jsx';
 import { TeamScene, SelfScene } from '../components/WorkCard.jsx';
 import { Arrange } from '../components/Arrange.jsx';
 import { CustomerTypesCard } from '../components/CustomerWidgets.jsx';
+import CustomerMessagesCard from '../components/CustomerMessagesCard.jsx';
 
 const SERIES = ['#2563eb', '#f59e0b', '#0d9488', '#9333ea'];
 
@@ -109,6 +110,7 @@ export default function Dashboard() {
           onClick={can('vehicles') ? () => navigate('/equipment') : undefined} />
       </div>
 ) },
+    { key: 'customer_msgs', en: 'Customer messages', km: 'សារពីអតិថិជន', size: 'full', node: (can('portal') ? <CustomerMessagesCard km={lang === 'km'} lang={lang} /> : null) },
     { key: 'team', en: 'Team', km: 'ក្រុមការងារ', size: 'full', node: (can('employees') ? <TeamScene selfId={user.employeeId} /> : (user.employeeId ? <SelfScene /> : null)) },
     { key: 'progress', en: 'Project progress', km: 'វឌ្ឍនភាពគម្រោង', size: 'third', node: (
         <Card title={`${t('projectProgress')}${lang === 'en' ? ' / វឌ្ឍនភាពគម្រោង' : ''}`} icon={BarChart3}>

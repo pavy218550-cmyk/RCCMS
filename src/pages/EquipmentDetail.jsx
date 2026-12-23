@@ -13,6 +13,7 @@ import { EquipmentPhoto } from '../components/brand.jsx';
 import { Avatar, Badge, Button, Card, ErrorBox, Loading, Tabs, cx, useAsync } from '../components/ui.jsx';
 import { Plate, ServiceRing, StatusPill } from '../components/fleet.jsx';
 import { vehicleFields } from './Equipment.jsx';
+import RelatedPanel from '../components/RelatedPanel.jsx';
 
 export default function EquipmentDetail() {
   const { id } = useParams();
@@ -159,6 +160,7 @@ export default function EquipmentDetail() {
           </button>); })()}
       </Card>
       {modal.modal}
+      <div className="mt-5"><RelatedPanel table="vehicles" id={id} /></div>
     </>
   );
 }

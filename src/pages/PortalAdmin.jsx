@@ -43,7 +43,8 @@ export default function PortalAdmin() {
 // ------------------------------------------------------------------ Messages (staff side)
 function Threads({ km, T, editable }) {
   const { data: threads, loading, reload } = useAsync(() => api.get('/portal/threads'), []);
-  const [active, setActive] = useState(null);
+  // A link from the dashboard opens that conversation directly (/portal?thread=<id>).
+  const [active, setActive] = useState(() => new URLSearchParams(window.location.search).get('thread'));
   return (
     <div className="grid gap-5 lg:grid-cols-[340px_1fr]">
       <div className="space-y-2">

@@ -104,3 +104,50 @@ DROP TRIGGER IF EXISTS trg_recycle_bin_keep ON recycle_bin;
 CREATE TRIGGER trg_recycle_bin_keep
   BEFORE DELETE OR UPDATE ON recycle_bin
   FOR EACH ROW EXECUTE FUNCTION trg_recycle_bin_keep();
+
+-- ---------------------------------------------------------------------------------------------
+-- Relationships that keep data (2026-12): no orphan links, and core records are never hard-deleted.
+-- Every statement is idempotent so this file can run again.
+-- ---------------------------------------------------------------------------------------------
+DO $$
+BEGIN
+  -- A job application stays linked to the account that sent it; removing that account keeps the application.
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_job_app_user') THEN
+    ALTER TABLE job_applications ADD CONSTRAINT fk_job_app_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL;
+  END IF;
+  -- Who signed a registration letter.
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_emp_sig_signer') THEN
+    ALTER TABLE employee_signatures ADD CONSTRAINT fk_emp_sig_signer FOREIGN KEY (signer_user_id) REFERENCES users(id) ON DELETE SET NULL;
+  END IF;
+END $$;
+
+-- Customer conversations and bookings (with deposits) must not vanish if a customer account row is removed:
+-- turn the ON DELETE CASCADE from portal_threads → users into RESTRICT.
+DO $$
+DECLARE c text;
+BEGIN
+  SELECT con.conname INTO c
+    FROM pg_constraint con
+    JOIN pg_attribute a ON a.attrelid = con.conrelid AND a.attnum = ANY (con.conkey)
+   WHERE con.conrelid = 'portal_threads'::regclass AND con.contype = 'f' AND a.attname = 'customer_id' AND con.confdeltype = 'c';
+  IF c IS NOT NULL THEN
+    EXECUTE format('ALTER TABLE portal_threads DROP CONSTRAINT %I', c);
+    ALTER TABLE portal_threads ADD CONSTRAINT fk_portal_thread_customer FOREIGN KEY (customer_id) REFERENCES users(id) ON DELETE RESTRICT;
+  END IF;
+END $$;
+
+-- Core records are kept forever: they are switched to inactive / retired / closed, never deleted.
+-- (The app has no delete for them; this guards against a stray script or SQL console too.)
+CREATE OR REPLACE FUNCTION trg_keep_core_record() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION '% records are kept for history and cannot be deleted — change the status instead', TG_TABLE_NAME;
+END;
+$$ LANGUAGE plpgsql;
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY ARRAY['employees','projects','vehicles','customers','users'] LOOP
+    EXECUTE format('DROP TRIGGER IF EXISTS trg_keep_core_record ON %I', t);
+    EXECUTE format('CREATE TRIGGER trg_keep_core_record BEFORE DELETE ON %I FOR EACH ROW EXECUTE FUNCTION trg_keep_core_record()', t);
+  END LOOP;
+END $$;

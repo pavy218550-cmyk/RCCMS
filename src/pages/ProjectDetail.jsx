@@ -12,6 +12,7 @@ import { SimpleTable } from '../components/DataTable.jsx';
 import { EquipmentPhoto } from '../components/brand.jsx';
 import { Avatar, Badge, Button, Card, ConfirmDialog, ErrorBox, Field, Input, Loading, Modal, Progress, Select, Textarea, useAsync, useToast } from '../components/ui.jsx';
 import { projectCover, projectFields } from './Projects.jsx';
+import RelatedPanel from '../components/RelatedPanel.jsx';
 
 const ProjectMap = lazy(() => import('../components/map/ProjectMap.jsx'));
 
@@ -180,6 +181,7 @@ export default function ProjectDetail() {
           <Field label="Note"><Textarea value={prog.note} onChange={(e) => setProg((s) => ({ ...s, note: e.target.value }))} placeholder={km ? 'ឧ. ចាក់បេតុងបានចប់ 2.5 គ.ម' : 'e.g. DBST second layer completed km 12–14.5'} /></Field>
         </div>}
       </Modal>
+      <div className="mt-5"><RelatedPanel table="projects" id={id} /></div>
     </>
   );
 }

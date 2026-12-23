@@ -10,6 +10,17 @@ import { can } from '../lib/permissions.js';
 import { ah, parse, bad, forbidden, notFound, audit, notify } from '../lib/util.js';
 import { sniffMime } from './documents.js';
 import { buildKhqr } from '../../../shared/khqr.js';
+import { trash } from '../lib/trash.js';
+
+// Portal content deletes go to the recycle bin (Super Admin can restore them), like the rest of the app.
+async function trashPortal(req, table, kind) {
+  await tx(async (db) => {
+    const row = await db.one(`SELECT * FROM ${table} WHERE id = :id`, { id: req.params.id });
+    if (!row) throw notFound();
+    const name = row.title_km || row.title_en || row.title || row.name_km || row.name || row.author_name || row.id;
+    await trash(db, req, { table, where: 'id = :id', binds: { id: req.params.id } }, { label: `Portal ${kind}: ${String(name).slice(0, 120)}` });
+  });
+}
 
 const r = Router();
 // Chat attachments are held in memory then written to the message row (max 8 MB, one file per message).
@@ -401,7 +412,7 @@ r.put('/manage/showcase/:id', ah(async (req, res) => {
 }));
 r.delete('/manage/showcase/:id', ah(async (req, res) => {
   if (!canEdit(req.user)) throw forbidden();
-  await exec(`DELETE FROM portal_showcase WHERE id = :id`, { id: req.params.id });
+  await trashPortal(req, 'portal_showcase', 'Showcase');
   await audit(req, 'PORTAL_SHOWCASE_DELETE', 'portal_showcase', req.params.id, null, null);
   res.json({ ok: true });
 }));
@@ -448,7 +459,7 @@ r.put('/manage/services/:id', ah(async (req, res) => {
 }));
 r.delete('/manage/services/:id', ah(async (req, res) => {
   if (!canEdit(req.user)) throw forbidden();
-  await exec(`DELETE FROM portal_services WHERE id = :id`, { id: req.params.id });
+  await trashPortal(req, 'portal_services', 'Service');
   await audit(req, 'PORTAL_SERVICE_DELETE', 'portal_services', req.params.id, null, null);
   res.json({ ok: true });
 }));
@@ -527,7 +538,7 @@ r.put('/manage/news/:id', ah(async (req, res) => {
 }));
 r.delete('/manage/news/:id', ah(async (req, res) => {
   if (!canEdit(req.user)) throw forbidden();
-  await exec(`DELETE FROM portal_news WHERE id = :id`, { id: req.params.id });
+  await trashPortal(req, 'portal_news', 'News');
   await audit(req, 'PORTAL_NEWS_DELETE', 'portal_news', req.params.id, null, null);
   res.json({ ok: true });
 }));
@@ -563,7 +574,7 @@ r.put('/manage/partners/:id', ah(async (req, res) => {
 }));
 r.delete('/manage/partners/:id', ah(async (req, res) => {
   if (!canEdit(req.user)) throw forbidden();
-  await exec(`DELETE FROM portal_partners WHERE id = :id`, { id: req.params.id });
+  await trashPortal(req, 'portal_partners', 'Partner');
   await audit(req, 'PORTAL_PARTNER_DELETE', 'portal_partners', req.params.id, null, null);
   res.json({ ok: true });
 }));
@@ -606,7 +617,7 @@ r.put('/manage/testimonials/:id', ah(async (req, res) => {
 }));
 r.delete('/manage/testimonials/:id', ah(async (req, res) => {
   if (!canEdit(req.user)) throw forbidden();
-  await exec(`DELETE FROM portal_testimonials WHERE id = :id`, { id: req.params.id });
+  await trashPortal(req, 'portal_testimonials', 'Testimonial');
   await audit(req, 'PORTAL_TESTI_DELETE', 'portal_testimonials', req.params.id, null, null);
   res.json({ ok: true });
 }));
