@@ -46,7 +46,7 @@ export default function AvatarUpload({ size = 84 }) {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error(T('Please choose an image', 'សូមជ្រើសរូបភាព')); return; }
+    if (file.type && !file.type.startsWith('image/')) { toast.error(T('Please choose an image', 'សូមជ្រើសរូបភាព')); return; }
     setBusy(true);
     try {
       const blob = await toSquareJpeg(file);

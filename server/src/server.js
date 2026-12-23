@@ -73,6 +73,10 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false,
   crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
 }));
+// The web app (Vercel) and this API (Render) are different sites: profile photos, chat images and other media
+// served here must be loadable by <img>/<audio> on the app, so they may be embedded cross-origin.
+// (Helmet's default "same-origin" made the browser block them — uploads worked but photos never showed.)
+app.use(['/api/public', '/api/documents', '/api/portal'], (req, res, next) => { res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin'); next(); });
 // CORS: allow the configured front-end(s) in APP_URL (comma-separated), plus any
 // Vercel deployment (production + preview) and localhost dev — so the hosted SPA
 // works without pinning one exact URL.

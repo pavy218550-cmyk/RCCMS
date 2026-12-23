@@ -72,6 +72,7 @@ function rewrite(sql) {
   sql = callBalanced(sql, 'LAST_DAY', (a) => `(date_trunc('month', ${a[0]}) + interval '1 month' - interval '1 day')::date`);
   sql = callBalanced(sql, 'ADD_MONTHS', (a) => `(${a[0]} + (${a[1]}) * interval '1 month')::date`);
   sql = callBalanced(sql, 'TO_NCHAR', (a) => `(${a[0]})::text`);
+  sql = callBalanced(sql, 'NVL2', (a) => `(CASE WHEN (${a[0]}) IS NOT NULL THEN ${a[1]} ELSE ${a[2]} END)`);
   return sql
     // An interval-unit word (month, year, …) cannot be a bare column alias in PostgreSQL — insert AS.
     .replace(/\)\s+(year|month|day|hour|minute|second)\b/gi, ') AS $1')

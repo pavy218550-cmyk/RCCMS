@@ -152,7 +152,7 @@ export default function Profile() {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) { toast.error(km ? 'សូមជ្រើសរូបភាព' : 'Please choose an image'); return; }
+    if (file.type && !file.type.startsWith('image/')) { toast.error(km ? 'សូមជ្រើសរូបភាព' : 'Please choose an image'); return; }
     try {
       const { img, url } = await loadImage(file);
       setPhoto({ img, url, crop: centeredSquare(img) });

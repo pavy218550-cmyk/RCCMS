@@ -127,7 +127,7 @@ const LIST_SELECT = `
          d.doc_number, d.issue_date, d.expiry_date, d.file_name, d.mime_type, d.file_size, d.created_at, d.privacy, d.notes,
          d.uploaded_by, ub.full_name AS uploaded_by_name, CASE WHEN d.content IS NULL THEN 'N' ELSE 'Y' END AS has_file,
          CASE WHEN d.enc_alg IS NULL THEN 'N' ELSE 'Y' END AS encrypted,
-         (SELECT MAX(o.status) KEEP (DENSE_RANK LAST ORDER BY o.created_at) FROM ocr_results o WHERE o.document_id = d.id) AS ocr_status
+         (SELECT o.status FROM ocr_results o WHERE o.document_id = d.id ORDER BY o.created_at DESC FETCH FIRST 1 ROWS ONLY) AS ocr_status
     FROM employee_documents d LEFT JOIN employees e ON e.id = d.employee_id LEFT JOIN users ub ON ub.id = d.uploaded_by`;
 export const shapeRows = (rows, user) => rows.map((d) => (canOpen(d, user) ? { ...d, mine: isOwner(d, user) } : lockRow(d)));
 

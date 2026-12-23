@@ -73,9 +73,9 @@ function ScanBanner({ km, doc, onScan, onRemove }) {
       <span className="relative grid size-12 shrink-0 place-items-center rounded-2xl bg-brand text-navy-900 shadow-lg transition group-hover:rotate-6"><ScanLine className="size-6" /></span>
       <span className="relative min-w-0 flex-1">
         <span className="block font-bold">{km ? 'ស្កេនអត្តសញ្ញាណប័ណ្ណ ឬប័ណ្ណបើកបរ' : 'Scan an ID card or driving licence'}</span>
-        <span className="block text-xs text-white/75">{km ? 'ត្រូវស្កេនប័ណ្ណជាមុន ទើបអាចបង្កើតបុគ្គលិកថ្មីបាន។ បំពេញឈ្មោះ ថ្ងៃកំណើត ភេទ លេខប័ណ្ណ និងអាសយដ្ឋាន — អ្នកពិនិត្យមុនរក្សាទុក' : 'A new employee can only be saved after a card scan. Fills name, date of birth, gender, card number and address — you check before saving'}</span>
+        <span className="block text-xs text-white/75">{km ? 'ជាជម្រើស — ស្កេនដើម្បីបំពេញដោយស្វ័យប្រវត្តិ៖ ឈ្មោះ ថ្ងៃកំណើត ភេទ លេខប័ណ្ណ និងអាសយដ្ឋាន — អ្នកពិនិត្យមុនរក្សាទុក' : 'Optional — scan to fill the form automatically: name, date of birth, gender, card number and address — you check before saving'}</span>
       </span>
-      <span className="relative shrink-0 rounded-full bg-brand px-3 py-1 text-xs font-bold text-navy-900 shadow">{km ? 'ចាំបាច់' : 'Required'}</span>
+      <span className="relative shrink-0 rounded-full bg-brand px-3 py-1 text-xs font-bold text-navy-900 shadow">{km ? 'ជាជម្រើស' : 'Optional'}</span>
     </button>
   );
 }
@@ -110,13 +110,13 @@ export default function Employees() {
   const [fromApp, setFromApp] = useState(null);
   const setFormRef = useRef(null);
   const fields = useMemo(() => employeeFields(label, t, km).filter((f) => canSalary || !['basic_salary', 'allowance', 'salary_currency', 'bank_account', 'bakong_id'].includes(f.name)), [label, t, km, canSalary]);
-  // A new employee is always created from a scanned ID card or driving licence (the server refuses otherwise).
+  // Scanning an ID card or driving licence is optional: when done, it fills the form and is linked to the new employee.
   // The card photo is uploaded first (not linked yet); the server links it to the new employee in the same transaction.
   const uploadedRef = useRef(null); // { doc, id } — so a second Save after a form error does not upload the same photo twice
   const uploadScan = async (body, editing) => {
     if (editing) return body;
     if (!scanDoc && fromApp) return { ...body, id_document_id: fromApp.document_id, application_id: fromApp.prefill.application_id };
-    if (!scanDoc) throw new Error(km ? 'សូមស្កេនអត្តសញ្ញាណប័ណ្ណ ឬប័ណ្ណបើកបររបស់បុគ្គលិកជាមុនសិន' : 'Scan the employee\'s ID card or driving licence first');
+    if (!scanDoc) return body; // scanning the ID card is optional — it can be added later on the Documents shelf
     if (uploadedRef.current?.doc !== scanDoc) {
       const fd = new FormData();
       fd.append('file', scanDoc.blob, `${scanDoc.type.toLowerCase()}.jpg`);

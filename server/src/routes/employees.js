@@ -202,18 +202,20 @@ export default crud({
     req.skills = skills;
     req.applicationId = appId;
     if (appId && !rest.bakong_id && (await features()).require_bakong_on_hire) throw bad('A Bakong account is required to hire (Settings → Features)', { field: 'bakong_id' });
-    if (!docId) throw bad('Scan the employee\'s ID card or driving licence first', { field: 'id_document_id' });
-    const doc = await db.one(`SELECT id, doc_type, employee_id, uploaded_by, doc_number, TO_CHAR(expiry_date,'YYYY-MM-DD') AS expiry,
+    // The ID-card scan is optional: when one is given it is checked and linked; otherwise the employee is created without it.
+    const doc = !docId ? null : await db.one(`SELECT id, doc_type, employee_id, uploaded_by, doc_number, TO_CHAR(expiry_date,'YYYY-MM-DD') AS expiry,
                                      CASE WHEN created_at > SYSTIMESTAMP - INTERVAL '1' DAY THEN 'Y' ELSE 'N' END AS fresh
                                 FROM employee_documents WHERE id = :id FOR UPDATE`, { id: docId });
-    if (!doc || !['NATIONAL_ID', 'DRIVING_LICENSE'].includes(doc.doc_type)) throw bad('The scan must be an ID card or a driving licence');
-    if (doc.employee_id) throw bad('This scanned card already belongs to another employee');
-    if (doc.uploaded_by !== req.user.id || doc.fresh !== 'Y') throw bad('Scan the card again (the scan must be yours and from the last 24 hours)');
-    req.idScan = doc;
+    if (docId) {
+      if (!doc || !['NATIONAL_ID', 'DRIVING_LICENSE'].includes(doc.doc_type)) throw bad('The scan must be an ID card or a driving licence');
+      if (doc.employee_id) throw bad('This scanned card already belongs to another employee');
+      if (doc.uploaded_by !== req.user.id || doc.fresh !== 'Y') throw bad('Scan the card again (the scan must be yours and from the last 24 hours)');
+      req.idScan = doc;
+    }
     data = rest;
     await checkPositionSkills(db, data.position_id, skills, { fromApplication: !!appId });
     // A scanned driving licence fills the licence fields when they were left empty.
-    if (doc.doc_type === 'DRIVING_LICENSE') {
+    if (doc?.doc_type === 'DRIVING_LICENSE') {
       data = { ...data, is_driver: data.is_driver === 'N' && !data.licence_no ? 'Y' : data.is_driver,
         licence_no: data.licence_no || doc.doc_number || null, licence_expiry: data.licence_expiry || doc.expiry || null };
     }
