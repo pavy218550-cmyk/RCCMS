@@ -8,7 +8,7 @@ import { AnimatePresence } from 'framer-motion';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
-import { BrandMark, Logo, RoadAnimation } from '../components/brand.jsx';
+import { BrandMark, Logo } from '../components/brand.jsx';
 import { Button, ErrorBox } from '../components/ui.jsx';
 import LangSwitch from '../components/LangSwitch.jsx';
 import InstallButton from '../components/InstallButton.jsx';
@@ -111,7 +111,6 @@ export default function Login() {
             <div className="mb-2 flex items-end gap-4">
               <BrandMark className="h-28 w-auto animate-float drop-shadow-2xl" />
             </div>
-            <RoadAnimation />
           </div>
         </div>
       </div>
