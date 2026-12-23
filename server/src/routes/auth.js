@@ -650,6 +650,7 @@ r.post('/avatar', requireAuth, avatarUpload.single('file'), ah(async (req, res) 
                WHEN NOT MATCHED THEN INSERT (user_id, token, mime_type, content) VALUES (x.owner_id, :t, :m, :c)`,
   { u: req.user.id, t: token, m: mime, c: { val: req.file.buffer, type: oracledb.BLOB } });
   await audit(req, 'AVATAR_UPDATE', 'users', req.user.id, null, { bytes: req.file.size, mime });
+  clearAuthCache(); // so the very next /auth/me returns the new photo, not the 5s-cached row
   res.json({ ok: true, photo: `/api/public/avatar/${token}` });
 }));
 r.delete('/avatar', requireAuth, ah(async (req, res) => {
@@ -657,6 +658,7 @@ r.delete('/avatar', requireAuth, ah(async (req, res) => {
     await trash(db, req, { table: 'user_avatars', where: 'user_id = :u', binds: { u: req.user.id } }, { label: `Profile photo: ${req.user.email}`, recordId: req.user.id });
     await audit(req, 'AVATAR_REMOVE', 'users', req.user.id, null, null, db);
   });
+  clearAuthCache(); // the removed photo must disappear on the next /auth/me, not linger 5s
   res.json({ ok: true });
 }));
 

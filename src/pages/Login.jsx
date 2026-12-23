@@ -21,7 +21,7 @@ export default function Login() {
   const { login } = useAuth();
   const { t, lang } = useI18n();
   const [form, setForm] = useState({ email: '', password: '' });
-  const [remember, setRemember] = useState(false);
+  const [remember, setRemember] = useState(true); // keep the session by default — no re-login every visit
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
