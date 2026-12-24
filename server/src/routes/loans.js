@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { crud } from '../lib/crud.js';
 import { allow } from '../auth.js';
-import { query, tx } from '../db.js';
+import { query, one, tx } from '../db.js';
 import { ah, parse, bad, forbidden, notFound, audit, nextNumber, todayKH, getSettings, notify } from '../lib/util.js';
 import { date, id, currency, positiveMoney, optText } from '../lib/schemas.js';
 import { applyRepayment, n2, D } from '../lib/money.js';
@@ -132,11 +132,18 @@ export default crud({
       res.json({ employee: e, loans, awaiting, totals: { borrowed: n2(borrowed), owed: n2(owed), awaiting: awaiting.length } });
     }));
 
+    // Who receives the money of one loan (for the Pay-out QR on the list): name and Bakong account.
+    r.get('/:id/payee', allow('loans', 'edit'), ah(async (req, res) => {
+      const p = await one(`SELECT e.name_en, e.name_km, e.emp_code, e.bakong_id, e.photo_url FROM employee_loans l JOIN employees e ON e.id = l.employee_id WHERE l.id = :id`, { id: req.params.id });
+      if (!p) throw notFound();
+      res.json(p);
+    }));
+
     // Pay out one approved loan. The card scanned at the counter must belong to this loan's employee, so money
     // is never released to the wrong person. We record how it was sent (cash or Bakong KHQR) and the bank ref.
     r.post('/:id/disburse', allow('loans', 'edit'), ah(async (req, res) => {
       const d = parse(z.object({
-        qr_token: z.string().trim().min(1, 'Scan the worker ID card first'),
+        qr_token: optText(200), // required for cash (the worker must be at the counter); optional for Bakong KHQR
         method: z.enum(['CASH', 'KHQR']),
         pay_ref: optText(64),
       }), req.body);
@@ -146,11 +153,19 @@ export default crud({
         if (l.status !== 'ACTIVE') throw bad('Only approved (ACTIVE) loans can be paid out');
         if (l.disbursed_at) throw bad('This loan has already been paid out');
         const emp = await db.one('SELECT qr_token, bakong_id FROM employees WHERE id = :id', { id: l.employee_id });
-        if (!emp || emp.qr_token !== d.qr_token) throw forbidden('The scanned card does not belong to this loan');
+        if (!emp) throw notFound();
+        // Cash is handed over in person, so the worker's card must be scanned. A KHQR transfer goes straight into the
+        // worker's own Bakong account, so it is safe without the card (if a card was scanned it must still match).
+        if (d.method === 'CASH' && !d.qr_token) throw bad('Scan the worker ID card to pay cash');
+        if (d.qr_token && emp.qr_token !== d.qr_token) throw forbidden('The scanned card does not belong to this loan');
         if (d.method === 'KHQR' && !emp.bakong_id) throw bad('This employee has no Bakong account on file');
         await db.exec(`UPDATE employee_loans SET disbursed_at = SYSTIMESTAMP, disbursed_by = :u, disburse_method = :m, disburse_ref = :r WHERE id = :id`,
           { u: req.user.id, m: d.method, r: d.pay_ref, id: l.id });
         await audit(req, 'LOAN_DISBURSED', 'employee_loans', l.id, null, { method: d.method, pay_ref: d.pay_ref, amount: l.principal }, db);
+        // Tell the worker the money is on its way (in the app, and on Telegram if linked).
+        const u = await db.one('SELECT id FROM users WHERE employee_id = :e FETCH FIRST 1 ROWS ONLY', { e: l.employee_id });
+        if (u) await notify(db, { userId: u.id, title: `💸 ${l.loan_no}: ${l.principal} ${l.currency}`, link: '/my', severity: 'INFO',
+          message: d.method === 'KHQR' ? 'Your loan was sent to your Bakong account. / ប្រាក់ខ្ចីត្រូវបានផ្ញើចូលគណនី Bakong របស់អ្នក។' : 'Your loan was paid in cash. / ប្រាក់ខ្ចីត្រូវបានបើកជាសាច់ប្រាក់។' });
       });
       res.json({ ok: true });
     }));

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { HandCoins, Eye, Ban, Wallet, Download, ScanLine, Banknote, QrCode, CheckCircle2 } from 'lucide-react';
 import { api } from '../lib/api.js';
 import { useAuth } from '../lib/auth.jsx';
@@ -13,6 +13,7 @@ import { Avatar, Badge, Button, ConfirmDialog, ErrorBox, Field, Input, Loading, 
 import { empColumn, moneyColumn } from '../components/cells.jsx';
 import { KhqrCard } from '../components/Khqr.jsx';
 import CardQrScanner from '../components/CardQrScanner.jsx';
+import { LoanStageBadge, LoanSteps } from '../components/LoanStage.jsx';
 
 export default function Loans() {
   const { t, lang } = useI18n();
@@ -21,6 +22,8 @@ export default function Loans() {
   const km = lang === 'km';
   const [detail, setDetail] = useState(null);
   const [disburse, setDisburse] = useState(null); // holds the list reload fn while the payout flow is open
+  const [quickPay, setQuickPay] = useState(null); // an approved loan to pay out straight from the list
+  const reloadRef = useRef(null);
 
   const columns = [
     { key: 'loan_no', label: km ? 'លេខ' : 'Loan #', sortable: true, render: (r) => <span className="font-mono text-xs font-semibold">{r.loan_no}</span> },
@@ -34,7 +37,7 @@ export default function Loans() {
         <Progress value={pct} tone={r.status === 'PAID' ? 'bg-ok' : 'bg-brand'} height="h-1.5" /></div>;
     } },
     moneyColumn('remaining', t('remaining'), 'currency', { render: (r) => <b className={D(r.remaining).gt(0) ? 'text-red-600' : 'text-green-600'}>{money(r.remaining, r.currency)}</b> }),
-    { key: 'status', label: t('status'), render: (r) => <Badge status={r.status} /> },
+    { key: 'status', label: t('status'), render: (r) => <LoanStageBadge loan={r} km={km} /> },
   ];
   const fields = [
     { name: 'employee_id', label: t('employee'), type: 'select', required: true, optionsFrom: empOpts, span: 2 },
@@ -50,16 +53,22 @@ export default function Loans() {
       <CrudPage icon={HandCoins} title={t('loans')} module="loans" endpoint="/loans" exportName="Employee_Loans"
         subtitle={km ? 'ប្រាក់ខ្ចី/បុរេប្រទាន កាត់ស្វ័យប្រវត្តិពីប្រាក់ខែ ពេលចាក់សោប្រាក់ខែ' : 'Loans and salary advances, deducted automatically when payroll is locked'}
         columns={columns} fields={fields} approval canEditRow={(r) => r.status === 'PENDING'} onRowClick={(r) => setDetail(r.id)}
-        headerActions={(reload) => can('loans', 'edit') && (
-          <Button variant="outline" icon={ScanLine} onClick={() => setDisburse(() => reload)}>{km ? 'បើកលុយ' : 'Pay out'}</Button>
-        )}
+        headerActions={(reload) => { reloadRef.current = reload; return can('loans', 'edit') && (
+          <Button variant="outline" icon={ScanLine} onClick={() => setDisburse(() => reload)}>{km ? 'ស្កេនកាតបើកលុយ' : 'Scan card to pay'}</Button>
+        ); }}
         defaults={() => ({ loan_date: todayKH(), currency: 'USD' })}
-        extraActions={(r) => <Button size="sm" variant="ghost" icon={Eye} onClick={() => setDetail(r.id)} aria-label="Details" />}
+        extraActions={(r) => (<>
+          {r.status === 'ACTIVE' && !r.disbursed_at && can('loans', 'edit') && (
+            <Button size="sm" icon={QrCode} onClick={(ev) => { ev?.stopPropagation?.(); setQuickPay(r); }}>{km ? 'បើកលុយ' : 'Pay out'}</Button>
+          )}
+          <Button size="sm" variant="ghost" icon={Eye} onClick={() => setDetail(r.id)} aria-label="Details" />
+        </>)}
         filters={[
           { name: 'status', label: t('status'), options: enumOpts(['PENDING', 'ACTIVE', 'PAID', 'REJECTED', 'CANCELLED'], label) },
           { name: 'employee_id', label: t('employee'), optionsFrom: empOpts },
         ]} />
-      <LoanDetail id={detail} onClose={() => setDetail(null)} />
+      <LoanDetail id={detail} onClose={() => setDetail(null)} onPay={(l) => setQuickPay(l)} />
+      <QuickPay loan={quickPay} onClose={() => setQuickPay(null)} onDone={() => { setQuickPay(null); reloadRef.current?.(); setDetail(null); }} />
       <LoanDisburse open={!!disburse} onClose={() => setDisburse(null)} onDone={disburse} />
     </>
   );
@@ -216,7 +225,7 @@ function LoanDisburse({ open, onClose, onDone }) {
   );
 }
 
-function LoanDetail({ id, onClose }) {
+function LoanDetail({ id, onClose, onPay }) {
   const { can } = useAuth();
   const { t, lang } = useI18n();
   const km = lang === 'km';
@@ -253,6 +262,10 @@ function LoanDetail({ id, onClose }) {
               ? <span className="inline-flex items-center gap-1 font-semibold text-green-700">· <Banknote className="size-4" />{km ? 'បើកលុយរួច' : 'paid out'} {loan.disburse_method === 'KHQR' ? 'KHQR' : (km ? 'សាច់ប្រាក់' : 'cash')}{loan.disbursed_by_name ? ` · ${loan.disbursed_by_name}` : ''}{loan.disburse_ref ? ` · ${loan.disburse_ref}` : ''}</span>
               : loan.status === 'ACTIVE' ? <span className="inline-flex items-center gap-1 font-semibold text-amber-600">· <ScanLine className="size-4" />{km ? 'រង់ចាំបើកលុយ' : 'awaiting payout'}</span> : null}
           </div>
+          <LoanSteps loan={loan} km={km} />
+          {loan.status === 'ACTIVE' && !loan.disbursed_at && can('loans', 'edit') && (
+            <Button className="w-full justify-center" icon={QrCode} onClick={() => onPay?.(loan)}>{km ? `បើកលុយ ${money(loan.principal, loan.currency)} ដោយ QR` : `Pay out ${money(loan.principal, loan.currency)} by QR`}</Button>
+          )}
           {loan.reason && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{loan.reason}</p>}
 
           <div>
@@ -308,5 +321,105 @@ function LoanDetail({ id, onClose }) {
         </div>
       )}
     </Modal>
+  );
+}
+
+/* Pay out one approved loan straight from the list: a Bakong KHQR for exactly the requested amount, payable into
+   the worker's own account. After the transfer, "I have sent it" marks the loan as borrowed. Cash needs the
+   worker's card scanned (they must be at the counter). */
+function QuickPay({ loan, onClose, onDone }) {
+  const { lang } = useI18n();
+  const km = lang === 'km';
+  const toast = useToast();
+  const [payee, setPayee] = useState(null);
+  const [method, setMethod] = useState('KHQR');
+  const [ref, setRef] = useState('');
+  const [err, setErr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [scanOpen, setScanOpen] = useState(false);
+
+  useEffect(() => {
+    if (!loan) return;
+    setPayee(null); setErr(null); setRef(''); setBusy(false);
+    api.get(`/loans/${loan.id}/payee`).then((p) => { setPayee(p); setMethod(p.bakong_id ? 'KHQR' : 'CASH'); }).catch(setErr);
+  }, [loan]);
+
+  const qr = (() => {
+    if (!loan || !payee?.bakong_id) return null;
+    try { return buildKhqr({ bakongId: payee.bakong_id, name: payee.name_en, amount: Number(loan.principal), currency: loan.currency === 'KHR' ? 'KHR' : 'USD', bill: loan.loan_no, purpose: `Loan ${loan.loan_no}` }); }
+    catch { return null; }
+  })();
+
+  const submit = async (qrToken) => {
+    setBusy(true); setErr(null);
+    try {
+      await api.post(`/loans/${loan.id}/disburse`, { method, pay_ref: ref || undefined, qr_token: qrToken || undefined });
+      toast.success(km ? `បានខ្ចី ✓ ${money(loan.principal, loan.currency)}` : `Borrowed ✓ ${money(loan.principal, loan.currency)}`);
+      onDone?.();
+    } catch (e) { setErr(e); if (qrToken) throw e; } finally { setBusy(false); }
+  };
+
+  const onScan = async (text) => {
+    try { await submit(text); return { ok: true, title: km ? 'បានបើកលុយ' : 'Paid out', message: money(loan.principal, loan.currency) }; }
+    catch (e) { return { ok: false, title: km ? 'មិនត្រូវ' : 'Not this worker', message: e.message }; }
+  };
+
+  return (
+    <>
+      <Modal open={!!loan} onClose={onClose} size="sm" title={loan ? `${km ? 'បើកលុយ' : 'Pay out'} · ${loan.loan_no}` : ''}
+        footer={loan && (
+          <div className="flex w-full flex-col gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" onClick={onClose}>{km ? 'បោះបង់' : 'Cancel'}</Button>
+            {method === 'KHQR'
+              ? <Button icon={CheckCircle2} loading={busy} disabled={!qr} onClick={() => submit()}>{km ? 'ខ្ញុំបានផ្ទេររួច' : 'I have sent it'}</Button>
+              : <Button icon={ScanLine} onClick={() => setScanOpen(true)}>{km ? 'ស្កេនកាត ហើយបើកសាច់ប្រាក់' : 'Scan card & pay cash'}</Button>}
+          </div>
+        )}>
+        {loan && (
+          <div className="space-y-4">
+            {err && <ErrorBox error={err} />}
+            <div className="flex items-center gap-3 rounded-2xl bg-slate-50 p-3">
+              <Avatar name={loan.name_en} src={payee?.photo_url || loan.photo_url} size={44} />
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-bold text-navy-900">{km ? loan.name_km : loan.name_en}</div>
+                <div className="truncate text-xs text-slate-500">{loan.emp_code}{payee ? (payee.bakong_id ? ` · ${payee.bakong_id}` : ` · ${km ? 'គ្មានគណនី Bakong' : 'no Bakong account'}`) : ''}</div>
+              </div>
+              <div className="text-right">
+                <div className="text-[10px] font-semibold uppercase text-slate-500">{km ? 'ចំនួន' : 'Amount'}</div>
+                <div className="text-xl font-black text-navy-900">{money(loan.principal, loan.currency)}</div>
+              </div>
+            </div>
+            <div className="flex rounded-xl bg-slate-100 p-1">
+              {[['KHQR', 'Bakong QR', QrCode], ['CASH', km ? 'សាច់ប្រាក់' : 'Cash', Banknote]].map(([m, lbl, Ic]) => (
+                <button key={m} type="button" disabled={m === 'KHQR' && payee && !payee.bakong_id} onClick={() => setMethod(m)}
+                  className={cx('flex flex-1 items-center justify-center gap-1.5 rounded-lg px-3 py-2 text-sm font-bold transition disabled:opacity-40',
+                    method === m ? 'bg-navy-900 text-brand shadow' : 'text-slate-500')}>
+                  <Ic className="size-4" />{lbl}
+                </button>
+              ))}
+            </div>
+            {!payee && !err ? <Loading /> : method === 'KHQR' ? (qr ? (
+              <>
+                <KhqrCard qr={qr} name={km ? loan.name_km : loan.name_en} amount={Number(loan.principal)} currency={loan.currency} sub={loan.loan_no} />
+                <ol className="space-y-1 rounded-xl bg-blue-50 p-3 text-xs text-blue-900">
+                  <li>1. {km ? 'បើក App ធនាគាររបស់ក្រុមហ៊ុន ហើយស្កេន QR នេះ' : 'Open the company bank app and scan this QR'}</li>
+                  <li>2. {km ? `ចំនួន ${money(loan.principal, loan.currency)} នឹងបំពេញដោយខ្លួនឯង — ចុចផ្ទេរ` : `The amount ${money(loan.principal, loan.currency)} fills in by itself — confirm the transfer`}</li>
+                  <li>3. {km ? 'ចុច «ខ្ញុំបានផ្ទេររួច» → ស្ថានភាពប្តូរជា «បានខ្ចី»' : 'Tap "I have sent it" → the status becomes "Borrowed"'}</li>
+                </ol>
+              </>
+            ) : <div className="rounded-xl bg-amber-50 p-3 text-center text-sm font-semibold text-amber-700">{km ? 'បុគ្គលិកនេះគ្មានគណនី Bakong — បន្ថែមក្នុងប្រវត្តិរូបបុគ្គលិក ឬបើកជាសាច់ប្រាក់។' : 'This worker has no Bakong account — add one on their profile, or pay cash.'}</div>)
+              : <p className="rounded-xl bg-slate-50 p-3 text-center text-sm text-slate-600">{km ? 'សាច់ប្រាក់ត្រូវប្រគល់ផ្ទាល់ដៃ៖ ស្កេនកាតការងាររបស់បុគ្គលិក ដើម្បីបញ្ជាក់ថាជាម្ចាស់ពិត។' : 'Cash is handed over in person: scan the worker’s ID card to confirm it is them.'}</p>}
+            {method === 'KHQR' && qr && (
+              <Field label={km ? 'លេខយោងធនាគារ (ស្រេចចិត្ត)' : 'Bank reference (optional)'}>
+                <Input value={ref} onChange={(ev) => setRef(ev.target.value)} placeholder="TRX…" />
+              </Field>
+            )}
+          </div>
+        )}
+      </Modal>
+      <CardQrScanner open={scanOpen} onClose={() => setScanOpen(false)} onScan={onScan}
+        title={km ? 'ស្កេនកាតការងារ' : 'Scan the worker card'}
+        hint={km ? 'ដាក់កាត QR របស់បុគ្គលិកនៅមុខកាមេរ៉ា' : 'Hold the worker’s QR card to the camera'} />
+    </>
   );
 }

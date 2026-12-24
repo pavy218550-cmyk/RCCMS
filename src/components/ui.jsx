@@ -156,20 +156,20 @@ export function StatCard({ icon: Icon, label, value, format, sub, subTone = 'tex
 // ---------------- Page header ----------------
 export function PageHeader({ icon: Icon, title, subtitle, actions }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="flex items-center gap-3">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:mb-6 sm:gap-4">
+      <div className="flex min-w-0 items-center gap-3">
         {Icon && (
-          <motion.div initial={{ scale: 0.6, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} className="icon-tile grid size-12 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-amber-300 via-brand to-orange-500 text-navy-900 shadow-lg shadow-amber-500/30">
-            <Icon className="size-6" />
+          <motion.div initial={{ scale: 0.6, rotate: -10 }} animate={{ scale: 1, rotate: 0 }} className="icon-tile grid size-10 shrink-0 place-items-center rounded-2xl sm:size-12 bg-gradient-to-br from-amber-300 via-brand to-orange-500 text-navy-900 shadow-lg shadow-amber-500/30">
+            <Icon className="size-5 sm:size-6" />
           </motion.div>
         )}
-        <div>
+        <div className="min-w-0">
           <h1 className="font-display text-xl font-extrabold text-navy-800 sm:text-2xl">{title}</h1>
-          {subtitle && <p className="text-sm text-slate-500">{subtitle}</p>}
+          {subtitle && <p className="line-clamp-2 text-xs text-slate-500 sm:line-clamp-none sm:text-sm">{subtitle}</p>}
           <div className="title-bar mt-1.5 h-1 w-14 rounded-full bg-gradient-to-r from-brand to-orange-500" />
         </div>
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto [&>*]:flex-1 sm:[&>*]:flex-none">{actions}</div>}
     </div>
   );
 }
@@ -236,12 +236,13 @@ export function Modal({ open, onClose, title, children, footer, size = 'md' }) {
           initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
           <motion.div role="dialog" aria-modal="true" initial={{ y: 40, opacity: 0, scale: 0.98 }} animate={{ y: 0, opacity: 1, scale: 1 }} exit={{ y: 30, opacity: 0 }}
             className={cx('glass-panel flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-[26px] shadow-2xl sm:rounded-2xl', w)}>
-            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+            <div className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-slate-300/80 sm:hidden" aria-hidden />
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3 sm:py-4">
               <h3 className="text-base font-bold text-navy-800">{title}</h3>
               <button onClick={onClose} className="focus-ring rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700" aria-label="Close"><X className="size-5" /></button>
             </div>
             <div className="scroll-thin-light overflow-y-auto px-5 py-4">{children}</div>
-            {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3">{footer}</div>}
+            {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-slate-100 bg-slate-50/60 px-5 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] max-sm:[&>button]:flex-1">{footer}</div>}
           </motion.div>
         </motion.div>
       )}

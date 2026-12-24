@@ -650,3 +650,10 @@ html.privacy-blur::after { content: "🔒 RCCMS"; position: fixed; inset: 0; dis
   animation: tap-ring 0.5s cubic-bezier(.2,.7,.3,1) forwards;
 }
 @keyframes tap-ring { from { transform: scale(0.4); opacity: 1; } to { transform: scale(3.6); opacity: 0; } }
+
+/* Phone polish: no grey flash on tap, no double-tap zoom delay on buttons, safe-area padding in sheets. */
+html { -webkit-tap-highlight-color: transparent; }
+@media (max-width: 640px) {
+  button, [role="button"], a { touch-action: manipulation; }
+  .glass-panel .scroll-thin-light { padding-bottom: max(1rem, env(safe-area-inset-bottom)); }
+}

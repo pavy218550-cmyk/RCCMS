@@ -31,7 +31,7 @@ r.get('/', ah(async (req, res) => {
     one(`SELECT COUNT(CASE WHEN status='PRESENT' THEN 1 END) present, COUNT(CASE WHEN status='ABSENT' THEN 1 END) absent,
                 COUNT(CASE WHEN is_late='Y' THEN 1 END) late, NVL(SUM(work_hours),0) hours
            FROM attendance WHERE employee_id = :me AND TO_CHAR(work_date,'YYYY-MM') = :m`, { me, m: today.slice(0, 7) }),
-    query(`SELECT loan_no, loan_date, principal, repaid_amount, principal - repaid_amount remaining, monthly_deduction, currency, status
+    query(`SELECT loan_no, loan_date, principal, repaid_amount, principal - repaid_amount remaining, monthly_deduction, currency, status, disbursed_at, disburse_method
              FROM employee_loans WHERE employee_id = :me ORDER BY loan_date DESC`, { me }),
     one(`SELECT py.id, pp.period_month, py.net_salary, py.gross_salary, py.currency, py.payment_status FROM payrolls py JOIN payroll_periods pp ON pp.id = py.period_id
           WHERE py.employee_id = :me AND pp.status IN ('LOCKED','PAID') ORDER BY pp.period_month DESC FETCH FIRST 1 ROWS ONLY`, { me }),

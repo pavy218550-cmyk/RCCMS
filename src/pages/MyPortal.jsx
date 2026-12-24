@@ -18,6 +18,8 @@ import { EmployeeScene } from '../components/WorkCard.jsx';
 import TelegramLink from '../components/TelegramLink.jsx';
 import UserTelegramLink from '../components/UserTelegramLink.jsx';
 import { Arrange } from '../components/Arrange.jsx';
+import { LoanStageBadge, LoanSteps } from '../components/LoanStage.jsx';
+import MyLoanQr from '../components/MyLoanQr.jsx';
 
 export default function MyPortal() {
   const { t, lang } = useI18n();
@@ -151,10 +153,12 @@ export default function MyPortal() {
                 const pct = D(l.principal).gt(0) ? D(l.repaid_amount).div(l.principal).mul(100).toNumber() : 0;
                 return (
                   <li key={l.loan_no} className="rounded-xl border border-slate-100 p-3">
-                    <div className="flex items-center justify-between text-sm"><span className="font-mono text-xs text-slate-500">{l.loan_no} · {date(l.loan_date, lang)}</span><Badge status={l.status} /></div>
+                    <div className="flex items-center justify-between text-sm"><span className="font-mono text-xs text-slate-500">{l.loan_no} · {date(l.loan_date, lang)}</span><LoanStageBadge loan={l} km={km} /></div>
                     <div className="mt-1 flex items-end justify-between"><div className="font-bold text-navy-800">{money(l.principal, l.currency)}</div>
                       <div className="text-xs text-slate-500">{t('remaining')} <b className="text-red-600">{money(l.remaining, l.currency)}</b> · −{money(l.monthly_deduction, l.currency)}/{km ? 'ខែ' : 'mo'}</div></div>
                     <Progress value={pct} className="mt-2" height="h-1.5" tone={l.status === 'PAID' ? 'bg-ok' : 'bg-brand'} />
+                    <LoanSteps loan={l} km={km} />
+                    {l.status === 'ACTIVE' && !l.disbursed_at && <MyLoanQr loan={l} km={km} />}
                   </li>
                 );
               })}
