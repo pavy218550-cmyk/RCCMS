@@ -20,7 +20,6 @@ import LangSwitch from './LangSwitch.jsx';
 import ThemeToggle from './ThemeToggle.jsx';
 import PasswordField, { isStrongPassword } from './PasswordField.jsx';
 import { newVersionAvailable } from '../lib/version.js';
-import AiAssistant from './AiAssistant.jsx';
 
 export const NAV = [
   { group: 'main', items: [
@@ -518,7 +517,6 @@ export default function Layout() {
         </main>
       </div>
       <MobileBottomNav onMenu={() => setOpen(true)} />
-      <AiAssistant />
     </div>
     </PrefsEffects>
   );

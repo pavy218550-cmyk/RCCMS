@@ -6,7 +6,6 @@ import { api } from '../../lib/api.js';
 import { useAsync, Loading, Empty, Modal, ConfirmDialog, Button, Field, Input, Textarea, useToast, cx, Avatar } from '../../components/ui.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import MessageBubble, { ComposerBanner } from '../../components/MessageBubble.jsx';
-import AiWrite, { chatContext } from '../../components/AiWrite.jsx';
 import BookingPanel from '../../components/BookingPanel.jsx';
 
 const time = (s) => (s ? s.replace('T', ' ').slice(11, 16) : '');
@@ -265,7 +264,6 @@ function Conversation({ id, km, T, toast, onChanged, onBack }) {
             className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><MapPin className="size-5" /></button>
           <button type="button" onClick={startRec} disabled={busy} title={T('Record a voice message', 'ថតសារសំឡេង')}
             className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-blue-600 disabled:opacity-40"><Mic className="size-5" /></button>
-          <AiWrite text={text} setText={setText} context={chatContext(state.messages)} T={T} disabled={busy} />
           <Textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={T('Write a message…', 'សរសេរសារ…')}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
             className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl" maxLength={2000} />

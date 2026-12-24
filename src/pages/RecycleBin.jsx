@@ -11,6 +11,8 @@ const TABLES = {
   employee_documents: ['Document', 'ឯកសារ'], employee_photos: ['ID-card photo', 'រូបកាត'], project_sites: ['Project site', 'ទីតាំងការដ្ឋាន'],
   roles: ['Role', 'តួនាទី'], user_avatars: ['Profile photo', 'រូបប្រវត្តិរូប'], payrolls: ['Payroll lines', 'បញ្ជីប្រាក់ខែ'], payroll_items: ['Payroll items', 'ធាតុប្រាក់ខែ'],
   role_permissions: ['Role permissions', 'សិទ្ធិតួនាទី'], employee_skills: ['Employee skills', 'ជំនាញបុគ្គលិក'],
+  employee_signatures: ['Signature', 'ហត្ថលេខា'], portal_showcase: ['Showcase', 'ស្នាដៃ'], portal_services: ['Service', 'សេវាកម្ម'], portal_news: ['News', 'ព័ត៌មាន'],
+  portal_partners: ['Partner', 'ដៃគូ'], portal_testimonials: ['Testimonial', 'មតិអតិថិជន'],
 };
 const typeName = (t, km) => (TABLES[t] || [t, t])[km ? 1 : 0];
 const STATUS = {
@@ -35,7 +37,7 @@ export default function RecycleBin() {
   const runBatch = async () => {
     setBatch((b) => ({ ...b, busy: true }));
     try {
-      const r = await api.post('/recycle/restore-batch', { ids: batch.ids, note: batch.text || undefined });
+      const r = await api.post('/recycle/restore-batch', { ids: batch.ids, note: batch.text || undefined, replace: !!batch.replace });
       if (r.failed.length) toast.error(`${L('Restored', 'បានយកមកវិញ')} ${r.restored} · ${L('could not restore', 'មិនអាចយកមកវិញ')} ${r.failed.length}: ${r.failed[0].error}`);
       else toast.success(`${L('Restored', 'បានយកមកវិញ')} ${r.restored}`);
       setBatch(null); setPicked(new Set()); q.reload();
@@ -49,11 +51,15 @@ export default function RecycleBin() {
     const { kind, item, text } = dlg;
     try {
       if (kind === 'request') await api.post(`/recycle/${item.id}/request`, { reason: text });
-      if (kind === 'restore') await api.post(`/recycle/${item.id}/restore`, { note: text || undefined });
+      if (kind === 'restore') await api.post(`/recycle/${item.id}/restore`, { note: text || undefined, replace: !!dlg.conflict });
       if (kind === 'refuse') await api.post(`/recycle/${item.id}/refuse`, { note: text });
       toast.success({ request: L('Request sent to the Super Admin', 'បានផ្ញើសំណើទៅ Super Admin'), restore: L('Restored', 'បានយកមកវិញ'), refuse: L('Refused', 'បានបដិសេធ') }[kind]);
       setDlg(null); q.reload();
-    } catch (e) { toast.error(e); }
+    } catch (e) {
+      // A newer copy exists: ask once whether to swap it (the newer copy goes to the bin, nothing is lost).
+      if (kind === 'restore' && e.code === 'RESTORE_CONFLICT' && !dlg.conflict) setDlg((x) => ({ ...x, conflict: true }));
+      else toast.error(e);
+    }
   };
 
   return (
@@ -131,6 +137,10 @@ export default function RecycleBin() {
           <div className="space-y-3 text-sm">
             <p className="text-slate-600">{L('Oldest first. An item that cannot come back (something with the same key exists again) is skipped and reported; the others are restored.', 'ចាប់ពីចាស់បំផុត។ ធាតុណាដែលមិនអាចយកមកវិញបាន (មានទិន្នន័យដូចគ្នាបង្កើតថ្មីរួចហើយ) នឹងរំលង ហើយរាយការណ៍ប្រាប់ ធាតុផ្សេងទៀតនៅតែយកមកវិញ។')}</p>
             {(f.user || f.type) && <p className="rounded-lg bg-slate-50 px-3 py-2">{f.user && <>{L('Deleted by', 'លុបដោយ')}: <b>{(q.data?.users || []).find((u) => (u.id || 'none') === f.user)?.name || '—'}</b> </>}{f.type && <>{L('Type', 'ប្រភេទ')}: <b>{typeName(f.type, km)}</b></>}</p>}
+            <label className="flex items-start gap-2 rounded-lg border border-slate-200 px-3 py-2">
+              <input type="checkbox" className="mt-1" checked={!!batch.replace} onChange={(e) => setBatch((x) => ({ ...x, replace: e.target.checked }))} />
+              <span>{L('If a newer copy exists, replace it (the newer copy goes to the recycle bin)', 'បើមានរបស់ថ្មីជាន់គ្នា ជំនួសវា (របស់ថ្មីចូលធុងសំរាម)')}</span>
+            </label>
             <Field label={L('Note (optional)', 'កំណត់សម្គាល់ (ស្រេចចិត្ត)')}><Textarea value={batch.text} onChange={(e) => setBatch((x) => ({ ...x, text: e.target.value }))} /></Field>
           </div>
         )}
@@ -139,10 +149,16 @@ export default function RecycleBin() {
       <Modal open={!!dlg} onClose={() => setDlg(null)} size="sm"
         title={dlg && { request: L('Ask the Super Admin to restore', 'ស្នើទៅ Super Admin ឲ្យយកមកវិញ'), restore: L('Restore this item?', 'យកមកវិញ?'), refuse: L('Refuse the request', 'បដិសេធសំណើ') }[dlg.kind]}
         footer={<><Button variant="outline" onClick={() => setDlg(null)}>{L('Cancel', 'បោះបង់')}</Button>
-          <Button variant={dlg?.kind === 'refuse' ? 'danger' : 'primary'} onClick={submit} disabled={dlg?.kind !== 'restore' && (dlg?.text || '').trim().length < 3}>{L('Confirm', 'បញ្ជាក់')}</Button></>}>
+          <Button variant={dlg?.kind === 'refuse' ? 'danger' : dlg?.conflict ? 'success' : 'primary'} icon={dlg?.kind === 'restore' ? Undo2 : undefined} onClick={submit} disabled={dlg?.kind !== 'restore' && (dlg?.text || '').trim().length < 3}>{dlg?.conflict ? L('Replace & restore', 'ជំនួស ហើយយកមកវិញ') : L('Confirm', 'បញ្ជាក់')}</Button></>}>
         {dlg && (
           <div className="space-y-3">
             <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm font-medium">{dlg.item.label}</div>
+            {dlg.conflict && (
+              <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                {L('A newer copy of this was made after it was deleted. Restoring will put the newer copy in the recycle bin (you can bring it back later), so nothing is lost.',
+                  'មានរបស់ថ្មីដែលបានបង្កើតក្រោយពេលលុប។ ពេលយកមកវិញ របស់ថ្មីនោះនឹងចូលធុងសំរាមជំនួស (អាចយកមកវិញបានពេលក្រោយ) — មិនបាត់អ្វីទេ។')}
+              </div>
+            )}
             <Field label={dlg.kind === 'request' ? L('Why do you need it back?', 'ហេតុអ្វីត្រូវការយកមកវិញ?') : dlg.kind === 'refuse' ? L('Reason', 'មូលហេតុ') : L('Note (optional)', 'កំណត់សម្គាល់ (ស្រេចចិត្ត)')}
               required={dlg.kind !== 'restore'}>
               <Textarea value={dlg.text} onChange={(e) => setDlg((x) => ({ ...x, text: e.target.value }))} />

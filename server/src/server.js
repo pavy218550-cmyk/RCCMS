@@ -42,7 +42,6 @@ import crewSpend from './routes/crewspend.js';
 import featureRoutes from './routes/features.js';
 import applications, { publicApply } from './routes/applications.js';
 import portal from './routes/portal.js';
-import ai from './routes/ai.js';
 import relations from './routes/relations.js';
 import { startBot, stopBot } from './telegram/bot.js';
 import { startNotifyBot, stopNotifyBot } from './telegram/notifybot.js';
@@ -169,7 +168,6 @@ app.use('/api/lookups', lookups);
 app.use('/api/audit-logs', auditLogs);
 app.use('/api/notifications', notifications);
 app.use('/api/portal', portal);
-app.use('/api/ai', ai);
 app.use('/api/relations', relations);
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found' }));
 

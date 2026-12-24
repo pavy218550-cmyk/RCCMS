@@ -53,6 +53,40 @@ export async function trash(db, req, main, { children = [], label, reason = null
   return out.outBinds.id[0];
 }
 
+/** Unique keys (primary key + unique indexes) of a table, as arrays of column names. */
+async function uniqueKeys(db, table) {
+  const rows = await db.query(
+    `SELECT string_agg(a.attname, ',' ORDER BY k.ord) AS cols
+       FROM pg_index i
+       CROSS JOIN LATERAL unnest(i.indkey::int2[]) WITH ORDINALITY AS k(attnum, ord)
+       JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = k.attnum
+      WHERE i.indrelid = to_regclass('public.' || :t) AND i.indisunique AND i.indpred IS NULL AND i.indexprs IS NULL
+      GROUP BY i.indexrelid`, { t: table });
+  return rows.map((r) => String(r.cols).split(','));
+}
+
+/**
+ * Before restoring "replacing the current one": move every row that now holds the same key (it was re-created
+ * after the delete) to the recycle bin, so the old copy can come back and nothing is lost. Returns how many moved.
+ */
+export async function clearConflicts(db, req, snap, label) {
+  let moved = 0;
+  for (const p of snap.parts) {
+    if (!IDENT.test(p.table)) throw new Error(`Bad table ${p.table}`);
+    const keys = await uniqueKeys(db, p.table);
+    for (const row of p.rows) {
+      for (const cols of keys) {
+        if (!cols.every((c) => IDENT.test(c) && row[c] != null && typeof row[c] !== 'object')) continue;
+        const where = cols.map((c, i) => `${c} = :k${i}`).join(' AND ');
+        const binds = Object.fromEntries(cols.map((c, i) => [`k${i}`, row[c]]));
+        const id = await trash(db, req, { table: p.table, where, binds }, { label: `Replaced by restore: ${label}`, reason: 'Replaced when an older copy was restored from the recycle bin' });
+        if (id) moved++;
+      }
+    }
+  }
+  return moved;
+}
+
 /** Put a snapshot's rows back (same ids). Throws if something with the same key exists again. */
 export async function restoreSnapshot(db, snap) {
   let n = 0;

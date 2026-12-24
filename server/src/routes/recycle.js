@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { query, one, tx } from '../db.js';
 import { ah, parse, bad, forbidden, notFound, audit, notify } from '../lib/util.js';
 import { can } from '../lib/permissions.js';
-import { restoreSnapshot } from '../lib/trash.js';
+import { restoreSnapshot, clearConflicts } from '../lib/trash.js';
 
 const r = Router();
 const isSA = (req) => req.user.role === 'SUPER_ADMIN';
@@ -67,15 +67,19 @@ r.post('/:id/request', ah(async (req, res) => {
 }));
 
 /** Put one item's rows back exactly as they were (own transaction). Returns the number of rows. */
-async function restoreOne(req, id, note) {
+async function restoreOne(req, id, note, replace = false) {
   return tx(async (db) => {
     const b = await db.one('SELECT id, label, status, snapshot, requested_by, deleted_by FROM recycle_bin WHERE id = :id FOR UPDATE', { id });
     if (!b) throw notFound();
     if (b.status === 'RESTORED') throw bad('Already restored');
     let rows;
-    try { rows = await restoreSnapshot(db, JSON.parse(b.snapshot)); }
+    const snap = JSON.parse(b.snapshot);
+    try {
+      if (replace) await clearConflicts(db, req, snap, b.label);
+      rows = await restoreSnapshot(db, snap);
+    }
     catch (e) {
-      if (e.errorNum === 1) throw bad('It cannot be restored: something with the same key exists again (it was re-created after the delete)');
+      if (e.errorNum === 1) throw Object.assign(bad('A newer copy of this item exists now (it was made again after the delete). Restore it and move the newer copy to the recycle bin?'), { code: 'RESTORE_CONFLICT' });
       if (e.errorNum === 2291) throw bad('It cannot be restored: the record it belonged to no longer exists');
       throw e;
     }
@@ -90,20 +94,20 @@ async function restoreOne(req, id, note) {
 // Super Admin: put the rows back exactly as they were.
 r.post('/:id/restore', ah(async (req, res) => {
   if (!isSA(req)) throw forbidden('Only the Super Admin can restore deleted data');
-  const note = z.object({ note: z.string().trim().max(500).optional() }).parse(req.body || {}).note || null;
-  res.json({ ok: true, rows: await restoreOne(req, req.params.id, note) });
+  const d = parse(z.object({ note: z.string().trim().max(500).optional(), replace: z.boolean().optional() }), req.body || {});
+  res.json({ ok: true, rows: await restoreOne(req, req.params.id, d.note || null, !!d.replace) });
 }));
 
 // Super Admin: restore several items at once (e.g. everything one user deleted, or every deleted document).
 // Oldest first, each in its own transaction, so one that cannot come back does not stop the others.
 r.post('/restore-batch', ah(async (req, res) => {
   if (!isSA(req)) throw forbidden('Only the Super Admin can restore deleted data');
-  const d = parse(z.object({ ids: z.array(z.string().regex(/^[A-F0-9]{32}$/i)).min(1).max(200), note: z.string().trim().max(500).optional() }), req.body);
+  const d = parse(z.object({ ids: z.array(z.string().regex(/^[A-F0-9]{32}$/i)).min(1).max(200), note: z.string().trim().max(500).optional(), replace: z.boolean().optional() }), req.body);
   const items = await query(`SELECT id FROM recycle_bin WHERE id IN (${d.ids.map((_, i) => `:i${i}`).join(',')}) AND status <> 'RESTORED' ORDER BY deleted_at`,
     Object.fromEntries(d.ids.map((x, i) => [`i${i}`, x])));
   const results = [];
   for (const it of items) {
-    try { results.push({ id: it.id, ok: true, rows: await restoreOne(req, it.id, d.note || null) }); }
+    try { results.push({ id: it.id, ok: true, rows: await restoreOne(req, it.id, d.note || null, !!d.replace) }); }
     catch (e) { results.push({ id: it.id, ok: false, error: e.message }); }
   }
   res.json({ restored: results.filter((x) => x.ok).length, failed: results.filter((x) => !x.ok), skipped: d.ids.length - items.length });

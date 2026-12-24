@@ -72,6 +72,8 @@ function rewrite(sql) {
   sql = callBalanced(sql, 'LAST_DAY', (a) => `(date_trunc('month', ${a[0]}) + interval '1 month' - interval '1 day')::date`);
   sql = callBalanced(sql, 'ADD_MONTHS', (a) => `(${a[0]} + (${a[1]}) * interval '1 month')::date`);
   sql = callBalanced(sql, 'TO_NCHAR', (a) => `(${a[0]})::text`);
+  sql = callBalanced(sql, 'NUMTODSINTERVAL', (a) => `((${a[0]})::numeric * interval '1 ${String(a[1] || 'SECOND').replace(/'/g, '').trim().toLowerCase()}')`);
+  sql = callBalanced(sql, 'TO_TIMESTAMP_TZ', (a) => `to_timestamp(${a.join(', ')})`);
   sql = callBalanced(sql, 'NVL2', (a) => `(CASE WHEN (${a[0]}) IS NOT NULL THEN ${a[1]} ELSE ${a[2]} END)`);
   return sql
     // An interval-unit word (month, year, …) cannot be a bare column alias in PostgreSQL — insert AS.
@@ -200,7 +202,7 @@ export async function initPool() {
   // ~3 s, which makes the first action after any pause feel frozen; holding the connection keeps requests instant.
   // keepAlive keeps the TCP socket alive so the network doesn't quietly drop it.
   pool = url
-    ? new Pool({ connectionString: url, ssl, max: 8, idleTimeoutMillis: 0, keepAlive: true, allowExitOnIdle: false })
+    ? new Pool({ connectionString: url, ssl, max: Number(process.env.PG_POOL_MAX) || 8, idleTimeoutMillis: 0, keepAlive: true, allowExitOnIdle: false })
     : new Pool({
       host: process.env.PGHOST || '127.0.0.1',
       port: Number(process.env.PGPORT) || 5432,
@@ -230,7 +232,7 @@ export async function closePool() { if (pool) await pool.end(); }
 
 /** Run fn(db) inside a transaction: commit on success, roll back on error. */
 export async function tx(fn) {
-  const client = await pool.connect();
+  const client = await connectRetry();
   try {
     await client.query('BEGIN');
     const result = await fn(wrap(client));
@@ -244,12 +246,43 @@ export async function tx(fn) {
   }
 }
 
+// PostgreSQL error codes -> the Oracle numbers the routes still check (e.errorNum === 1 for a duplicate, …),
+// so "already exists" / "in use" answers come back as clear 4xx messages instead of "Unexpected server error".
+const PG_TO_ORA = { 23505: 1, 23502: 1400, 22001: 12899, 23514: 2290 };
+function oraErr(e) {
+  if (e && typeof e.code === 'string' && e.errorNum == null) {
+    if (e.code === '23503') e.errorNum = /still referenced/i.test(`${e.detail || ''} ${e.message}`) ? 2292 : 2291;
+    else if (PG_TO_ORA[e.code]) e.errorNum = PG_TO_ORA[e.code];
+    else if (e.code === 'P0001') e.errorNum = 20000; // RAISE EXCEPTION in a trigger: show its own message
+  }
+  return e;
+}
+// The Supabase session pooler allows 15 clients in all. While Render swaps instances (old + new both connected)
+// a request can briefly find none free: wait a moment and try again instead of failing the page.
+const busyDb = (e) => /EMAXCONNSESSION|max clients reached|too many clients|remaining connection slots/i.test(e?.message || '');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function run(c, text, values) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await c.query(text, values); }
+    catch (e) {
+      if (c === pool && busyDb(e) && attempt < 4) { await sleep(250 * (attempt + 1)); continue; }
+      throw oraErr(e);
+    }
+  }
+}
+async function connectRetry() {
+  for (let attempt = 0; ; attempt++) {
+    try { return await pool.connect(); }
+    catch (e) { if (busyDb(e) && attempt < 4) { await sleep(250 * (attempt + 1)); continue; } throw e; }
+  }
+}
+
 function wrap(client) {
   return {
     raw: client,
     async query(sql, binds = {}) {
       const { text, values } = translate(sql, binds);
-      const r = await client.query(text, values);
+      const r = await run(client, text, values);
       return lowerKeys(r.rows || []);
     },
     async one(sql, binds = {}) {
@@ -257,7 +290,7 @@ function wrap(client) {
     },
     async exec(sql, binds = {}) {
       const { text, values, outTargets, positional } = translate(sql, binds);
-      return shape(await client.query(text, values), outTargets, positional);
+      return shape(await run(client, text, values), outTargets, positional);
     },
     // Oracle executeMany shim: run the same statement once per row of binds (object or array).
     async executeMany(sql, rows) {
@@ -270,13 +303,13 @@ function wrap(client) {
 /** Auto-commit helpers for single statements. */
 export async function query(sql, binds = {}) {
   const { text, values } = translate(sql, binds);
-  const r = await pool.query(text, values);
+  const r = await run(pool, text, values);
   return lowerKeys(r.rows || []);
 }
 export async function one(sql, binds = {}) { return (await query(sql, binds))[0] || null; }
 export async function exec(sql, binds = {}) {
   const { text, values, outTargets, positional } = translate(sql, binds);
-  return shape(await pool.query(text, values), outTargets, positional);
+  return shape(await run(pool, text, values), outTargets, positional);
 }
 
 // Oracle-constant shim: routes still pass these as bind types / out-bind directions; the translator interprets them.

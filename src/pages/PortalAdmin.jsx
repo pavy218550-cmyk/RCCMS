@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { MessagesSquare, LayoutGrid, Tags, Send, Plus, Pencil, Trash2, Building2, Lock, Unlock, UserRound, Newspaper, Star, Handshake, Paperclip, ImagePlus, MapPin } from 'lucide-react';
 import MessageBubble, { ComposerBanner } from '../components/MessageBubble.jsx';
-import AiWrite, { chatContext } from '../components/AiWrite.jsx';
 import BookingPanel from '../components/BookingPanel.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { useAuth } from '../lib/auth.jsx';
@@ -179,7 +178,6 @@ function StaffConversation({ id, km, T, editable, onChanged }) {
                 className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-sky-600 disabled:opacity-40"><Paperclip className="size-5" /></button>
               <button type="button" onClick={shareLocation} disabled={busy} title={T('Share location', 'ចែករំលែកទីតាំង')}
                 className="grid size-10 shrink-0 place-items-center rounded-full text-slate-500 transition hover:bg-slate-100 hover:text-sky-600 disabled:opacity-40"><MapPin className="size-5" /></button>
-              <AiWrite text={text} setText={setText} context={chatContext(state.messages)} T={T} disabled={busy} />
               <Textarea rows={1} value={text} onChange={(e) => setText(e.target.value)} placeholder={T('Reply to the customer…', 'ឆ្លើយតបអតិថិជន…')}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }} className="max-h-32 min-h-11 flex-1 resize-none" maxLength={2000} />
               <Button icon={Send} loading={busy} onClick={send} disabled={!text.trim()}>{T('Send', 'ផ្ញើ')}</Button>
